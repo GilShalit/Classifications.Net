@@ -1,0 +1,614 @@
+﻿@page "/"
+@using Classifications.Net.Opus.Models
+@using Classifications.Net.Opus.Services
+@using System.Text.Json
+@inject IGoogleAuthService AuthService
+@inject IGoogleDriveService DriveService
+@inject IDocumentAnalyzerService AnalyzerService
+@inject ILocalStorageService LocalStorage
+@inject IJSRuntime JS
+@implements IDisposable
+
+<!-- App Header -->
+<header class="app-header">
+    <div class="container">
+        <h1>Document Analyzer</h1>
+        <p class="subtitle">Analyze PDF documents with AI-powered classification</p>
+    </div>
+</header>
+
+<div class="container py-4">
+    <!-- Configuration Card -->
+    <div class="card mb-4 fade-in">
+        <div class="card-header d-flex justify-content-between align-items-center collapse-header"
+             @onclick="ToggleSettings"
+             aria-expanded="@settingsExpanded">
+            <span>Configuration</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6,9 12,15 18,9"></polyline>
+            </svg>
+        </div>
+        @if (settingsExpanded)
+        {
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Google Client ID</label>
+                        <input type="text" class="form-control" @bind="settings.GoogleClientId"
+                               placeholder="Your Google OAuth Client ID" />
+                        <div class="form-text">From Google Cloud Console</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Gemini API Key</label>
+                        <input type="password" class="form-control" @bind="settings.GeminiApiKey"
+                               placeholder="Your Gemini API Key" />
+                        <div class="form-text">From Google AI Studio</div>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">Google Apps Script URL</label>
+                        <input type="text" class="form-control" @bind="settings.GoogleAppsScriptUrl"
+                               placeholder="https://script.google.com/macros/s/.../exec" />
+                        <div class="form-text">Deployed DocumentAnalyzer.gs web app URL</div>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">Google Drive Folder ID</label>
+                        <input type="text" class="form-control" @bind="settings.DriveFolderId"
+                               placeholder="Folder ID from Google Drive URL" />
+                        <div class="form-text">The ID from the folder URL (after /folders/)</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Max Files</label>
+                        <input type="number" class="form-control" @bind="settings.MaxFilesToProcess"
+                               min="1" max="100" />
+                        <div class="form-text">Maximum files to process</div>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button class="btn btn-outline-secondary" @onclick="SaveSettings">
+                        Save Settings
+                    </button>
+                    @if (settingsSaved)
+                    {
+                        <span class="ms-2 text-success">Settings saved!</span>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Authentication & Control -->
+    <div class="card mb-4 fade-in" style="animation-delay: 0.1s">
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-3 align-items-center">
+                @if (!AuthService.IsAuthenticated)
+                {
+                    <button class="google-btn" @onclick="SignIn" disabled="@(string.IsNullOrEmpty(settings.GoogleClientId) || isSigningIn)">
+                        @if (isSigningIn)
+                        {
+                            <div class="spinner"></div>
+                            <span>Signing in...</span>
+                        }
+                        else
+                        {
+                            <svg viewBox="0 0 24 24">
+                                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                            </svg>
+                            <span>Sign in with Google</span>
+                        }
+                    </button>
+                }
+                else
+                {
+                    <button class="google-btn authenticated">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                        </svg>
+                        <span>@(AuthService.CurrentToken?.Email ?? "Authenticated")</span>
+                    </button>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="SignOut">Sign Out</button>
+                }
+                
+                <div class="ms-auto">
+                    <button class="btn btn-accent btn-lg" @onclick="StartAnalysis" 
+                            disabled="@(!CanStartAnalysis || isProcessing)">
+                        @if (isProcessing)
+                        {
+                            <div class="spinner me-2"></div>
+                            <span>Processing...</span>
+                        }
+                        else
+                        {
+                            <span>Go - Analyze Documents</span>
+                        }
+                    </button>
+                </div>
+            </div>
+            
+            @if (!string.IsNullOrEmpty(authError))
+            {
+                <div class="alert alert-danger mt-3 mb-0">@authError</div>
+            }
+        </div>
+    </div>
+
+    <!-- Statistics -->
+    @if (totalFiles > 0 || isProcessing || processedCount > 0)
+    {
+        <div class="row g-3 mb-4 fade-in" style="animation-delay: 0.2s">
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-value">@totalFiles</div>
+                    <div class="stat-label">Total Files</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card success">
+                    <div class="stat-value">@processedCount</div>
+                    <div class="stat-label">Processed</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card error">
+                    <div class="stat-value">@errors.Count</div>
+                    <div class="stat-label">Failed</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-value">@(totalFiles > 0 ? Math.Round((double)(processedCount + errors.Count) / totalFiles * 100) : 0)%</div>
+                    <div class="stat-label">Complete</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress Bar -->
+        @if (isProcessing || (processedCount + errors.Count > 0 && processedCount + errors.Count < totalFiles))
+        {
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>@(currentFileName ?? "Processing...")</span>
+                        <span>@(processedCount + errors.Count) / @totalFiles</span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar" role="progressbar" 
+                             style="width: @(totalFiles > 0 ? (processedCount + errors.Count) * 100 / totalFiles : 0)%">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+
+    <!-- Errors -->
+    @if (errors.Count > 0)
+    {
+        <div class="card mb-4 fade-in">
+            <div class="card-header bg-light text-danger">
+                <strong>Failed Documents (@errors.Count)</strong>
+            </div>
+            <div class="card-body">
+                @foreach (var error in errors)
+                {
+                    <div class="error-item">
+                        <div class="file-name">@error.FileName</div>
+                        <div class="error-message">@error.Error</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Results -->
+    @if (results.Count > 0)
+    {
+        <div class="card fade-in">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Analysis Results (@results.Count documents)</span>
+                <div class="d-flex gap-2 align-items-center">
+                    <div class="view-toggle">
+                        <button class="btn @(showRawJson ? "" : "active")" @onclick="() => showRawJson = false">
+                            Formatted
+                        </button>
+                        <button class="btn @(showRawJson ? "active" : "")" @onclick="() => showRawJson = true">
+                            Raw JSON
+                        </button>
+                    </div>
+                    <button class="btn btn-outline-light btn-sm" @onclick="DownloadResults">
+                        Download JSON
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                @if (showRawJson)
+                {
+                    <div class="json-display">
+                        <pre>@GetFormattedExportJson()</pre>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var result in results)
+                    {
+                        <div class="result-item">
+                            <div class="result-item-header" @onclick="() => ToggleResult(result.FileId)">
+                                <div>
+                                    <strong>@result.FileName</strong>
+                                    @if (result.Analysis != null)
+                                    {
+                                        <span class="badge-status badge-success ms-2">Analyzed</span>
+                                    }
+                                </div>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                     style="transform: rotate(@(expandedResults.Contains(result.FileId) ? "180deg" : "0"))">
+                                    <polyline points="6,9 12,15 18,9"></polyline>
+                                </svg>
+                            </div>
+                            @if (expandedResults.Contains(result.FileId) && result.Analysis != null)
+                            {
+                                <div class="result-item-body">
+                                    @RenderAnalysisDetails(result.Analysis, result.RawJson)
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private AppSettings settings = new();
+    private List<DocumentResult> results = new();
+    private List<DocumentError> errors = new();
+    private HashSet<string> expandedResults = new();
+    
+    private bool settingsExpanded = true;
+    private bool settingsSaved = false;
+    private bool isSigningIn = false;
+    private bool isProcessing = false;
+    private bool showRawJson = false;
+    
+    private int totalFiles = 0;
+    private int processedCount = 0;
+    private string? currentFileName;
+    private string? authError;
+
+    private bool CanStartAnalysis => 
+        AuthService.IsAuthenticated &&
+        !string.IsNullOrEmpty(settings.GoogleAppsScriptUrl) &&
+        !string.IsNullOrEmpty(settings.GeminiApiKey) &&
+        !string.IsNullOrEmpty(settings.DriveFolderId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthService.OnAuthStateChanged += OnAuthStateChanged;
+        
+        // Load settings from localStorage
+        var storedSettings = await LocalStorage.GetItemAsync<AppSettings>("app_settings");
+        if (storedSettings != null)
+        {
+            settings = storedSettings;
+            settingsExpanded = false; // Collapse if settings already exist
+        }
+
+        // Initialize Google Auth if client ID exists
+        if (!string.IsNullOrEmpty(settings.GoogleClientId))
+        {
+            await AuthService.InitializeAsync(settings.GoogleClientId);
+            
+            // Try to restore session from localStorage
+            await AuthService.TryRestoreSessionAsync();
+        }
+    }
+
+    private void OnAuthStateChanged(GoogleAuthToken? token)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SaveSettings()
+    {
+        await LocalStorage.SetItemAsync("app_settings", settings);
+        settingsSaved = true;
+        
+        // Re-initialize auth if client ID changed
+        if (!string.IsNullOrEmpty(settings.GoogleClientId))
+        {
+            await AuthService.InitializeAsync(settings.GoogleClientId);
+        }
+        
+        // Hide the saved message after 2 seconds
+        _ = Task.Delay(2000).ContinueWith(_ =>
+        {
+            settingsSaved = false;
+            InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private void ToggleSettings()
+    {
+        settingsExpanded = !settingsExpanded;
+    }
+
+    private async Task SignIn()
+    {
+        if (string.IsNullOrEmpty(settings.GoogleClientId))
+        {
+            authError = "Please enter your Google Client ID first";
+            return;
+        }
+
+        authError = null;
+        isSigningIn = true;
+        StateHasChanged();
+
+        try
+        {
+            await AuthService.InitializeAsync(settings.GoogleClientId);
+            var token = await AuthService.SignInAsync();
+            
+            if (token == null)
+            {
+                authError = "Sign in was cancelled or failed";
+            }
+        }
+        catch (Exception ex)
+        {
+            authError = $"Sign in failed: {ex.Message}";
+        }
+        finally
+        {
+            isSigningIn = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SignOut()
+    {
+        await AuthService.SignOutAsync();
+    }
+
+    private async Task StartAnalysis()
+    {
+        if (!CanStartAnalysis) return;
+
+        authError = null;
+        isProcessing = true;
+        results.Clear();
+        errors.Clear();
+        processedCount = 0;
+        totalFiles = 0;
+        currentFileName = "Fetching file list...";
+        StateHasChanged();
+
+        try
+        {
+            // Get list of PDF files from Drive
+            var files = await DriveService.ListPdfFilesInFolderAsync(
+                settings.DriveFolderId,
+                AuthService.CurrentToken!.AccessToken,
+                settings.MaxFilesToProcess);
+
+            totalFiles = files.Count;
+            
+            if (totalFiles == 0)
+            {
+                authError = "No PDF files found in the specified folder";
+                isProcessing = false;
+                StateHasChanged();
+                return;
+            }
+
+            StateHasChanged();
+
+            // Process each file
+            foreach (var file in files)
+            {
+                currentFileName = file.Name;
+                StateHasChanged();
+
+                var (result, error) = await AnalyzerService.AnalyzeDocumentAsync(
+                    file,
+                    AuthService.CurrentToken!.AccessToken,
+                    settings.GeminiApiKey,
+                    settings.GoogleAppsScriptUrl);
+
+                if (result != null)
+                {
+                    results.Add(result);
+                    processedCount++;
+                }
+                else if (error != null)
+                {
+                    errors.Add(error);
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            authError = $"Analysis failed: {ex.Message}";
+        }
+        finally
+        {
+            isProcessing = false;
+            currentFileName = null;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleResult(string fileId)
+    {
+        if (expandedResults.Contains(fileId))
+            expandedResults.Remove(fileId);
+        else
+            expandedResults.Add(fileId);
+    }
+
+    private string GetFormattedExportJson()
+    {
+        var export = new AnalysisResultsExport
+        {
+            FolderId = settings.DriveFolderId,
+            ProcessedAt = DateTime.UtcNow,
+            Documents = results,
+            Errors = errors
+        };
+
+        return JsonSerializer.Serialize(export, new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        });
+    }
+
+    private async Task DownloadResults()
+    {
+        var json = GetFormattedExportJson();
+        var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.json";
+        
+        await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
+    }
+
+    public void Dispose()
+    {
+        AuthService.OnAuthStateChanged -= OnAuthStateChanged;
+    }
+}
+
+@code {
+    private RenderFragment RenderAnalysisDetails(DocumentAnalysis analysis, string? rawJson) => __builder =>
+    {
+        <div class="row g-4">
+            @* Subject Headings *@
+            <div class="col-md-6">
+                <h6 class="text-muted mb-2">Library of Congress Subject Headings</h6>
+                @if (analysis.SubjectHeadings.Any())
+                {
+                    <ol class="mb-0">
+                        @foreach (var heading in analysis.SubjectHeadings)
+                        {
+                            <li>@heading</li>
+                        }
+                    </ol>
+                }
+                else
+                {
+                    <span class="text-muted">None identified</span>
+                }
+            </div>
+
+            @* Languages *@
+            <div class="col-md-6">
+                <h6 class="text-muted mb-2">Languages</h6>
+                @if (analysis.Languages.Any())
+                {
+                    <span>@string.Join(", ", analysis.Languages)</span>
+                }
+                else
+                {
+                    <span class="text-muted">Unspecified</span>
+                }
+            </div>
+
+            @* Hebrew Title & Summary *@
+            <div class="col-12">
+                <h6 class="text-muted mb-2">Hebrew</h6>
+                <div class="rtl p-3 bg-light rounded">
+                    <strong>@(string.IsNullOrEmpty(analysis.TitleHebrew) ? "No title" : analysis.TitleHebrew)</strong>
+                    @if (!string.IsNullOrEmpty(analysis.SummaryHebrew))
+                    {
+                        <p class="mb-0 mt-2">@analysis.SummaryHebrew</p>
+                    }
+                </div>
+            </div>
+
+            @* English Title & Summary *@
+            <div class="col-12">
+                <h6 class="text-muted mb-2">English</h6>
+                <div class="p-3 bg-light rounded">
+                    <strong>@(string.IsNullOrEmpty(analysis.TitleEnglish) ? "No title" : analysis.TitleEnglish)</strong>
+                    @if (!string.IsNullOrEmpty(analysis.SummaryEnglish))
+                    {
+                        <p class="mb-0 mt-2">@analysis.SummaryEnglish</p>
+                    }
+                </div>
+            </div>
+
+            @* Dates *@
+            <div class="col-md-4">
+                <h6 class="text-muted mb-2">Creation Dates</h6>
+                @if (analysis.CreationDates.Any())
+                {
+                    <span>@string.Join(", ", analysis.CreationDates)</span>
+                }
+                else
+                {
+                    <span class="text-muted">Unknown</span>
+                }
+            </div>
+
+            @* Place *@
+            <div class="col-md-4">
+                <h6 class="text-muted mb-2">Creation Place</h6>
+                @if (analysis.CreationPlace?.IsEmpty == false)
+                {
+                    @if (analysis.CreationPlace.Hebrew?.IsEmpty == false)
+                    {
+                        <div class="rtl">@analysis.CreationPlace.Hebrew.ToString()</div>
+                    }
+                    @if (analysis.CreationPlace.English?.IsEmpty == false)
+                    {
+                        <div>@analysis.CreationPlace.English.ToString()</div>
+                    }
+                }
+                else
+                {
+                    <span class="text-muted">Unknown</span>
+                }
+            </div>
+
+            @* Authors *@
+            <div class="col-md-4">
+                <h6 class="text-muted mb-2">Authors</h6>
+                @if (analysis.Authors.Any())
+                {
+                    @foreach (var author in analysis.Authors)
+                    {
+                        <div>
+                            @if (author.Hebrew != null)
+                            {
+                                <span class="rtl">@author.Hebrew.FullName</span>
+                                <span> / </span>
+                            }
+                            @if (author.English != null)
+                            {
+                                <span>@author.English.FullName</span>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <span class="text-muted">Unknown</span>
+                }
+            </div>
+
+            @* Raw JSON Toggle *@
+            <div class="col-12">
+                <details>
+                    <summary class="text-muted" style="cursor: pointer;">View Raw JSON Response</summary>
+                    <div class="json-display mt-2">
+                        <pre>@rawJson</pre>
+                    </div>
+                </details>
+            </div>
+        </div>
+    };
+}

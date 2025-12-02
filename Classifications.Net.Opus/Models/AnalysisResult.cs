@@ -1,0 +1,167 @@
+using System.Text.Json.Serialization;
+
+namespace Classifications.Net.Opus.Models;
+
+/// <summary>
+/// Document analysis result from Gemini API
+/// Matches the JSON structure defined in DocumentAnalyzer.gs
+/// </summary>
+public class DocumentAnalysis
+{
+    [JsonPropertyName("subjectHeadings")]
+    public List<string> SubjectHeadings { get; set; } = new();
+    
+    [JsonPropertyName("languages")]
+    public List<string> Languages { get; set; } = new();
+    
+    [JsonPropertyName("titleHebrew")]
+    public string TitleHebrew { get; set; } = string.Empty;
+    
+    [JsonPropertyName("summaryHebrew")]
+    public string SummaryHebrew { get; set; } = string.Empty;
+    
+    [JsonPropertyName("titleEnglish")]
+    public string TitleEnglish { get; set; } = string.Empty;
+    
+    [JsonPropertyName("summaryEnglish")]
+    public string SummaryEnglish { get; set; } = string.Empty;
+    
+    [JsonPropertyName("creationDates")]
+    public List<string> CreationDates { get; set; } = new();
+    
+    [JsonPropertyName("creationPlace")]
+    public CreationPlace? CreationPlace { get; set; }
+    
+    [JsonPropertyName("authors")]
+    public List<Author> Authors { get; set; } = new();
+}
+
+/// <summary>
+/// Creation place with bilingual address information
+/// </summary>
+public class CreationPlace
+{
+    [JsonPropertyName("hebrew")]
+    public AddressDetails? Hebrew { get; set; }
+    
+    [JsonPropertyName("english")]
+    public AddressDetails? English { get; set; }
+    
+    public bool IsEmpty => Hebrew?.IsEmpty != false && English?.IsEmpty != false;
+}
+
+/// <summary>
+/// Address details
+/// </summary>
+public class AddressDetails
+{
+    [JsonPropertyName("streetAddress")]
+    public string? StreetAddress { get; set; }
+    
+    [JsonPropertyName("city")]
+    public string? City { get; set; }
+    
+    [JsonPropertyName("stateOrRegion")]
+    public string? StateOrRegion { get; set; }
+    
+    [JsonPropertyName("country")]
+    public string? Country { get; set; }
+    
+    public bool IsEmpty => string.IsNullOrEmpty(StreetAddress) 
+                        && string.IsNullOrEmpty(City) 
+                        && string.IsNullOrEmpty(StateOrRegion) 
+                        && string.IsNullOrEmpty(Country);
+    
+    public override string ToString()
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(StreetAddress)) parts.Add(StreetAddress);
+        if (!string.IsNullOrEmpty(City)) parts.Add(City);
+        if (!string.IsNullOrEmpty(StateOrRegion)) parts.Add(StateOrRegion);
+        if (!string.IsNullOrEmpty(Country)) parts.Add(Country);
+        return string.Join(", ", parts);
+    }
+}
+
+/// <summary>
+/// Author with bilingual name information
+/// </summary>
+public class Author
+{
+    [JsonPropertyName("hebrew")]
+    public AuthorName? Hebrew { get; set; }
+    
+    [JsonPropertyName("english")]
+    public AuthorName? English { get; set; }
+}
+
+/// <summary>
+/// Author name components
+/// </summary>
+public class AuthorName
+{
+    [JsonPropertyName("surname")]
+    public string? Surname { get; set; }
+    
+    [JsonPropertyName("givenNames")]
+    public string? GivenNames { get; set; }
+    
+    public string FullName => $"{GivenNames} {Surname}".Trim();
+}
+
+/// <summary>
+/// Response from Google Apps Script analyzer endpoint
+/// </summary>
+public class AnalyzerResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("rawText")]
+    public string? RawText { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Individual document result with file info and analysis
+/// </summary>
+public class DocumentResult
+{
+    public string FileId { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public DocumentAnalysis? Analysis { get; set; }
+    public string? RawJson { get; set; }
+    public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Error information for failed document processing
+/// </summary>
+public class DocumentError
+{
+    public string FileId { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public string Error { get; set; } = string.Empty;
+    public DateTime OccurredAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Complete analysis results for export
+/// </summary>
+public class AnalysisResultsExport
+{
+    [JsonPropertyName("folderId")]
+    public string FolderId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("processedAt")]
+    public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
+    
+    [JsonPropertyName("documents")]
+    public List<DocumentResult> Documents { get; set; } = new();
+    
+    [JsonPropertyName("errors")]
+    public List<DocumentError> Errors { get; set; } = new();
+}
+

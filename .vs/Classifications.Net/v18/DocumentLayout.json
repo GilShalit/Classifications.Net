@@ -1,0 +1,117 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Services\\DocumentAnalysisService.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:Classifications.Net.Opus\\Services\\DocumentAnalysisService.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Classifications.Net.OpusOld.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:Classifications.Net.Opus\\Classifications.Net.OpusOld.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:Classifications.Net.Opus\\Program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Pages\\Home.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:Classifications.Net.Opus\\Pages\\Home.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 312,
+          "SelectedChildIndex": 6,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{3ae79031-e1bc-11d0-8f78-00a0c9110057}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{40ea2e6b-2121-4bb8-a43e-c83c04b51041}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:129:0:{1fc202d4-d401-403c-9834-5b218574bb67}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:130:0:{1fc202d4-d401-403c-9834-5b218574bb67}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:131:0:{1fc202d4-d401-403c-9834-5b218574bb67}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "Classifications.Net.OpusOld.csproj",
+              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Classifications.Net.OpusOld.csproj",
+              "RelativeDocumentMoniker": "Classifications.Net.Opus\\Classifications.Net.OpusOld.csproj",
+              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Classifications.Net.OpusOld.csproj",
+              "RelativeToolTip": "Classifications.Net.Opus\\Classifications.Net.OpusOld.csproj",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
+              "WhenOpened": "2025-12-02T14:48:08.716Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "DocumentAnalysisService.cs",
+              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Services\\DocumentAnalysisService.cs",
+              "RelativeDocumentMoniker": "Classifications.Net.Opus\\Services\\DocumentAnalysisService.cs",
+              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Services\\DocumentAnalysisService.cs",
+              "RelativeToolTip": "Classifications.Net.Opus\\Services\\DocumentAnalysisService.cs",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-12-02T14:41:47.676Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Program.cs",
+              "RelativeDocumentMoniker": "Classifications.Net.Opus\\Program.cs",
+              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Program.cs",
+              "RelativeToolTip": "Classifications.Net.Opus\\Program.cs",
+              "ViewState": "AgIAAA8AAAAAAAAAAAAAAA8AAAAzAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-12-01T17:57:36.619Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "Home.razor",
+              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Pages\\Home.razor",
+              "RelativeDocumentMoniker": "Classifications.Net.Opus\\Pages\\Home.razor",
+              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Pages\\Home.razor",
+              "RelativeToolTip": "Classifications.Net.Opus\\Pages\\Home.razor",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAcAAAAgAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000759|",
+              "WhenOpened": "2025-12-01T17:56:47.895Z"
+            }
+          ]
+        },
+        {
+          "DockedWidth": 216,
+          "SelectedChildIndex": -1,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:128:0:{75188d03-9892-4ae2-abf1-207126247ce5}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{eefa5220-e298-11d0-8f78-00a0c9110057}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
