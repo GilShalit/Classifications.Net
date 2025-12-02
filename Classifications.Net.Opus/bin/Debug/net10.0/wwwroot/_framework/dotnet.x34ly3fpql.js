@@ -5,7 +5,7 @@ var e=!1;const t=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,
   "mainAssemblyName": "Classifications.Net.Opus",
   "applicationEnvironment": "Development",
   "resources": {
-    "hash": "sha256-nMWSoB+w+EIkdG6hqtLEwyjQbzvjmKodsPA5a+5qzXE=",
+    "hash": "sha256-Fy8XyFGNlf8vLplT8UmBCFBNn9W+CO9YFRHyiCjOAuE=",
     "jsModuleNative": [
       {
         "name": "dotnet.native.xanz2e7ksm.js"
@@ -1039,15 +1039,15 @@ var e=!1;const t=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,
       },
       {
         "virtualPath": "Classifications.Net.Opus.wasm",
-        "name": "Classifications.Net.Opus.dy65v30794.wasm",
-        "integrity": "sha256-dd3qiHB5Km1Myb7aD5jSQbb5MW52AxQwDSIraxxS2GA="
+        "name": "Classifications.Net.Opus.ozz9ak82it.wasm",
+        "integrity": "sha256-jMdo+FyyChfAmWmtnnCr2Gu5VSkhkaReeQysAQtxXBU="
       }
     ],
     "pdb": [
       {
         "virtualPath": "Classifications.Net.Opus.pdb",
-        "name": "Classifications.Net.Opus.x2nv9bqb7p.pdb",
-        "integrity": "sha256-mZvRZfrbJt5gkbHr2tCj6JWX96b43J0aoqyvo2Ht0SQ="
+        "name": "Classifications.Net.Opus.rdz5b6lmjw.pdb",
+        "integrity": "sha256-X9Vm9vAnKHZ0LmMjKYkoPk+04S4sUdt4eKhsASyqvQo="
       }
     ],
     "libraryInitializers": [

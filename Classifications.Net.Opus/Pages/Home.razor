@@ -196,6 +196,17 @@
                     <div class="error-item">
                         <div class="file-name">@error.FileName</div>
                         <div class="error-message">@error.Error</div>
+                        @if (!string.IsNullOrEmpty(error.RawResponse))
+                        {
+                            <details class="mt-2">
+                                <summary class="text-muted" style="cursor: pointer; font-size: 0.85em;">
+                                    View Raw Response
+                                </summary>
+                                <div class="json-display mt-2" style="max-height: 300px; overflow: auto;">
+                                    <pre style="white-space: pre-wrap; word-break: break-all;">@error.RawResponse</pre>
+                                </div>
+                            </details>
+                        }
                     </div>
                 }
             </div>

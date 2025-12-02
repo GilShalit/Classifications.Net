@@ -144,6 +144,7 @@ public class DocumentError
     public string FileId { get; set; } = string.Empty;
     public string FileName { get; set; } = string.Empty;
     public string Error { get; set; } = string.Empty;
+    public string? RawResponse { get; set; }
     public DateTime OccurredAt { get; set; } = DateTime.UtcNow;
 }
 
