@@ -1,0 +1,335 @@
+// Schema Field Type Options:
+//   - "string"      : Single string value
+//   - "array"       : Array of strings
+//   - "object"      : Nested object with childFields
+//   - "objectArray" : Array of objects with childFields
+//
+{
+  "name": "Prompt Schema for DMA",
+  "version": "1.1.0",
+  "systemInstruction": "You are a archival document analyzer. Analyze the provided PDF document and extract the following information. IMPORTANT: Ignore the first page of the document completely when performing your analysis.",
+  "fields": {
+    "titleHebrew": {
+      "displayName": "Title (Hebrew)",
+      "type": "string",
+      "displayDescription": "Document title in Hebrew",
+      "promptInstruction": "A concise title in Hebrew containing only essential information",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "summaryHebrew": {
+      "displayName": "Summary (Hebrew)",
+      "type": "string",
+      "displayDescription": "Document summary in Hebrew",
+      "promptInstruction": "A summary in Hebrew, 300 words or less",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": 300
+    },
+    "titleEnglish": {
+      "displayName": "Title (English)",
+      "type": "string",
+      "displayDescription": "Document title in English",
+      "promptInstruction": "A concise title in English containing only essential information",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "summaryEnglish": {
+      "displayName": "Summary (English)",
+      "type": "string",
+      "displayDescription": "Document summary in English",
+      "promptInstruction": "A summary in English, 300 words or less",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": 300
+    },
+    "subjectHeadings": {
+      "displayName": "Subject Headings",
+      "type": "array",
+      "displayDescription": "Library of Congress Subject Headings",
+      "promptInstruction": "string array of up to 3 most important Library of Congress Subject Headings, ordered by prominence (most prominent first)",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": 3,
+      "maxLength": null
+    },
+    "topicss": {
+      "displayName": "Main Topics",
+      "type": "array",
+      "displayDescription": "Topics discussed in the document",
+      "promptInstruction": "string array of up to 5 most important Topics discussed in the document, ordered by prominence (most prominent first)",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": 5,
+      "maxLength": null
+    },
+    "languages": {
+      "displayName": "Languages",
+      "type": "array",
+      "displayDescription": "Languages used in the document",
+      "promptInstruction": "string array of languages ordered by prominence",
+      "isRequired": true,
+      "allowedValues": [
+        "English",
+        "French",
+        "Hebrew",
+        "Yiddish",
+        "German",
+        "Other",
+        "Unspecified"
+      ],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "docState": {
+      "displayName": "Document State",
+      "type": "string",
+      "displayDescription": "State of the document",
+      "promptInstruction": "the state of the document. Choose 'mixed' only when there is a substantial handwritten part. Ignore short handwritten notes.",
+      "isRequired": true,
+      "allowedValues": ["draft", "original", "copy", "other"],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "creationDates": {
+      "displayName": "Creation Dates",
+      "type": "array",
+      "displayDescription": "Dates when the document was created",
+      "promptInstruction": "Array of dates in YYYY-MM-DD, YYYY-MM, or YYYY format only. Do not fill in missing parts with default values. Order ascending. Empty array if unknown.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "creationPlace": {
+      "displayName": "Creation Place",
+      "type": "object",
+      "displayDescription": "Where the document was created",
+      "promptInstruction": "Location where document was created, or null if unknown",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Address",
+          "type": "object",
+          "displayDescription": "Address in Hebrew",
+          "promptInstruction": "Address details in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "streetAddress": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in Hebrew",
+              "promptInstruction": "Street address in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in Hebrew",
+              "promptInstruction": "City in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "stateOrRegion": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in Hebrew",
+              "promptInstruction": "State/Region in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "country": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in Hebrew",
+              "promptInstruction": "Country in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Address",
+          "type": "object",
+          "displayDescription": "Address in English",
+          "promptInstruction": "Address details in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "streetAddress": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in English",
+              "promptInstruction": "Street address in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in English",
+              "promptInstruction": "City in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "stateOrRegion": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in English",
+              "promptInstruction": "State/Region in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "country": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in English",
+              "promptInstruction": "Country in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "authors": {
+      "displayName": "Authors",
+      "type": "objectArray",
+      "displayDescription": "Document authors",
+      "promptInstruction": "Array of authors, empty array if cannot be identified",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Name",
+          "type": "object",
+          "displayDescription": "Author name in Hebrew",
+          "promptInstruction": "Author name in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Author surname in Hebrew",
+              "promptInstruction": "Author surname in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Author given names in Hebrew",
+              "promptInstruction": "Author given names in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Name",
+          "type": "object",
+          "displayDescription": "Author name in English",
+          "promptInstruction": "Author name in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Author surname in English",
+              "promptInstruction": "Author surname in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Author given names in English",
+              "promptInstruction": "Author given names in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    }
+  },
+  "rules": [
+    "Skip the first page entirely when analyzing the document.",
+    "For languages, only use values from this list: English, French, Hebrew, Yiddish, German, Other, Unspecified.",
+    "For dates, use ONLY these formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not guess or fill in unknown parts.",
+    "If creation place cannot be determined, set creationPlace to null.",
+    "If authors cannot be identified, set authors to an empty array.",
+    "Order multiple items by prominence (most prominent/important first) unless otherwise specified.",
+    "Ensure the JSON is valid and properly escaped."
+  ],
+  "createdAt": "2025-12-03T11:45:13.254Z",
+  "modifiedAt": "2025-12-03T11:45:13.254Z"
+}
