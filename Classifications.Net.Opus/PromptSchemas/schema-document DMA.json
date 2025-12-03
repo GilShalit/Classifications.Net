@@ -127,11 +127,11 @@
       "maxItems": null,
       "maxLength": null
     },
-    "creationPlace": {
+    "creationPlaces": {
       "displayName": "Creation Place",
-      "type": "object",
+      "type": "objectArray",
       "displayDescription": "Where the document was created",
-      "promptInstruction": "Location where document was created, or null if unknown",
+      "promptInstruction": "Array of locations where the document was created. Each location should be a string with the following format: Street Address, City, State/Region, Country. Empty array if unknown.",
       "isRequired": false,
       "allowedValues": null,
       "childFields": {

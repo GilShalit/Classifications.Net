@@ -79,30 +79,136 @@ public class PromptGeneratorService : IPromptGeneratorService
                     {
                         arrayInstruction += $" (max {field.MaxItems} items)";
                     }
-                    sb.AppendLine($"{indentStr}\"{field.Name}\": [\"{arrayInstruction}\"]{comma}");
+                    sb.AppendLine($"{indentStr}\"{field.Name}\": \"{arrayInstruction}\"{comma}");
                     break;
 
                 case FieldType.Object:
-                    sb.AppendLine($"{indentStr}\"{field.Name}\": {{");
-                    if (field.ChildFields != null && field.ChildFields.Count > 0)
-                    {
-                        GenerateJsonStructure(sb, field.ChildFields, indent + 1);
-                    }
-                    sb.AppendLine($"{indentStr}}}{comma}");
+                    var objectDescription = BuildObjectDescription(field);
+                    sb.AppendLine($"{indentStr}\"{field.Name}\": \"{objectDescription}\"{comma}");
                     break;
 
                 case FieldType.ObjectArray:
-                    sb.AppendLine($"{indentStr}\"{field.Name}\": [");
-                    sb.AppendLine($"{indentStr}  {{");
-                    if (field.ChildFields != null && field.ChildFields.Count > 0)
-                    {
-                        GenerateJsonStructure(sb, field.ChildFields, indent + 2);
-                    }
-                    sb.AppendLine($"{indentStr}  }}");
-                    sb.AppendLine($"{indentStr}]{comma}");
+                    var arrayDescription = BuildObjectArrayDescription(field);
+                    sb.AppendLine($"{indentStr}\"{field.Name}\": \"{arrayDescription}\"{comma}");
                     break;
             }
         }
     }
-}
 
+    /// <summary>
+    /// Build a natural language description for an ObjectArray field
+    /// </summary>
+    private string BuildObjectArrayDescription(SchemaField field)
+    {
+        var sb = new StringBuilder();
+        
+        // Start with the field's own instruction
+        sb.Append(field.PromptInstruction);
+        
+        // Describe the structure
+        if (field.ChildFields != null && field.ChildFields.Count > 0)
+        {
+            sb.Append(". For each item, create a JSON object with ");
+            sb.Append(DescribeChildFields(field.ChildFields));
+        }
+
+        if (field.MaxItems.HasValue)
+        {
+            sb.Append($" (max {field.MaxItems} items)");
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Build a natural language description for an Object field
+    /// </summary>
+    private string BuildObjectDescription(SchemaField field)
+    {
+        var sb = new StringBuilder();
+        
+        // Start with the field's own instruction
+        sb.Append(field.PromptInstruction);
+        
+        // Describe the structure
+        if (field.ChildFields != null && field.ChildFields.Count > 0)
+        {
+            sb.Append(". This object should have ");
+            sb.Append(DescribeChildFields(field.ChildFields));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Recursively describe child fields in natural language
+    /// </summary>
+    private string DescribeChildFields(List<SchemaField> fields)
+    {
+        var descriptions = new List<string>();
+
+        foreach (var field in fields)
+        {
+            var desc = DescribeField(field);
+            descriptions.Add(desc);
+        }
+
+        if (descriptions.Count == 1)
+        {
+            return descriptions[0];
+        }
+        else if (descriptions.Count == 2)
+        {
+            return $"{descriptions[0]} and {descriptions[1]}";
+        }
+        else
+        {
+            var allButLast = string.Join(", ", descriptions.Take(descriptions.Count - 1));
+            return $"{allButLast}, and {descriptions.Last()}";
+        }
+    }
+
+    /// <summary>
+    /// Describe a single field in natural language
+    /// </summary>
+    private string DescribeField(SchemaField field)
+    {
+        switch (field.Type)
+        {
+            case FieldType.String:
+                var stringDesc = $"a property called '{field.Name}' containing {field.PromptInstruction.ToLower()}";
+                if (field.AllowedValues != null && field.AllowedValues.Count > 0)
+                {
+                    stringDesc += $" (allowed values: {string.Join(", ", field.AllowedValues)})";
+                }
+                return stringDesc;
+
+            case FieldType.StringArray:
+                var arrayDesc = $"an array called '{field.Name}' containing {field.PromptInstruction.ToLower()}";
+                if (field.MaxItems.HasValue)
+                {
+                    arrayDesc += $" (max {field.MaxItems} items)";
+                }
+                return arrayDesc;
+
+            case FieldType.Object:
+                var objectDesc = $"a child object called '{field.Name}' for {field.PromptInstruction.ToLower()}";
+                if (field.ChildFields != null && field.ChildFields.Count > 0)
+                {
+                    objectDesc += $" which should have {DescribeChildFields(field.ChildFields)}";
+                }
+                return objectDesc;
+
+            case FieldType.ObjectArray:
+                var objArrayDesc = $"an array called '{field.Name}' for {field.PromptInstruction.ToLower()}";
+                if (field.ChildFields != null && field.ChildFields.Count > 0)
+                {
+                    objArrayDesc += $", where each item has {DescribeChildFields(field.ChildFields)}";
+                }
+                return objArrayDesc;
+
+            default:
+                return $"'{field.Name}'";
+        }
+    }
+}
