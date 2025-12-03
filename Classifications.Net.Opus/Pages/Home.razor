@@ -813,9 +813,13 @@
         };
     }
 
-    private string FlattenObjectForCsv(JsonElement element, List<SchemaField>? childFields)
+    private string FlattenObjectForCsv(JsonElement element, List<SchemaField>? childFields, int depth = 0)
     {
         if (element.ValueKind != JsonValueKind.Object) return "";
+        
+        // Delimiter hierarchy: depth 0 = $ (between second-level properties like hebrew/english)
+        //                      depth 1+ = # (between third-level properties like surname/givenNames)
+        var delimiter = depth == 0 ? "$" : "#";
         
         var parts = new List<string>();
         foreach (var prop in element.EnumerateObject())
@@ -828,10 +832,12 @@
             }
             else if (prop.Value.ValueKind == JsonValueKind.Object)
             {
-                parts.Add(FlattenObjectForCsv(prop.Value, null));
+                var nested = FlattenObjectForCsv(prop.Value, null, depth + 1);
+                if (!string.IsNullOrEmpty(nested))
+                    parts.Add(nested);
             }
         }
-        return string.Join(" ", parts.Where(p => !string.IsNullOrEmpty(p)));
+        return string.Join(delimiter, parts.Where(p => !string.IsNullOrEmpty(p)));
     }
 
     private string FlattenObjectArrayForCsv(JsonElement element, List<SchemaField>? childFields)
@@ -841,7 +847,7 @@
         var items = new List<string>();
         foreach (var item in element.EnumerateArray())
         {
-            items.Add(FlattenObjectForCsv(item, childFields));
+            items.Add(FlattenObjectForCsv(item, childFields, 0)); // Start at depth 0 for each array item
         }
         return string.Join("|", items.Where(i => !string.IsNullOrEmpty(i)));
     }
