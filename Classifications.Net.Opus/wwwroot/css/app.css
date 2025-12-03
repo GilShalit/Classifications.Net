@@ -245,6 +245,17 @@ a:hover {
     background: linear-gradient(135deg, rgba(13, 79, 79, 0.08) 0%, rgba(13, 79, 79, 0.04) 100%);
 }
 
+.result-item-header .file-link {
+    color: var(--primary-color);
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.result-item-header .file-link:hover {
+    color: var(--accent-color);
+    text-decoration: underline;
+}
+
 .result-item-body {
     padding: 1.25rem;
 }
@@ -381,7 +392,8 @@ a:hover {
     display: inline-flex;
     border-radius: 8px;
     overflow: hidden;
-    border: 1px solid var(--border-color);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(0, 0, 0, 0.2);
 }
 
 .view-toggle .btn {
@@ -389,11 +401,20 @@ a:hover {
     border: none;
     padding: 0.4rem 1rem;
     font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.85);
+    background: transparent;
+    transition: all 0.2s ease;
+}
+
+.view-toggle .btn:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
 }
 
 .view-toggle .btn.active {
-    background: var(--primary-color);
-    color: #fff;
+    background: var(--accent-color);
+    color: var(--primary-dark);
+    font-weight: 600;
 }
 
 /* Animations */
@@ -518,6 +539,61 @@ code {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
+}
+
+/* Progress file list */
+.progress-file-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.progress-file-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.9rem;
+}
+
+.progress-file-item:last-child {
+    border-bottom: none;
+}
+
+.progress-file-item .file-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-right: 1rem;
+}
+
+.progress-file-item .file-time {
+    flex-shrink: 0;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    background: rgba(13, 79, 79, 0.08);
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+}
+
+.progress-file-item.success .file-name {
+    color: var(--success-color);
+}
+
+.progress-file-item.error .file-name {
+    color: var(--error-color);
+}
+
+.progress-file-item.processing .file-name {
+    color: var(--primary-light);
+    font-weight: 500;
+}
+
+.progress-file-item.processing .file-time {
+    background: var(--accent-color);
+    color: var(--primary-dark);
 }
 
 /* Responsive */

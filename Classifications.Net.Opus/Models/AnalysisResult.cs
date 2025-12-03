@@ -131,6 +131,10 @@ public class DocumentResult
 {
     public string FileId { get; set; } = string.Empty;
     public string FileName { get; set; } = string.Empty;
+    
+    [JsonPropertyName("fileUrl")]
+    public string FileUrl => $"https://drive.google.com/file/d/{FileId}/view";
+    
     public DocumentAnalysis? Analysis { get; set; }
     public string? RawJson { get; set; }
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;

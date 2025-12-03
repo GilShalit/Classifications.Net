@@ -164,21 +164,55 @@
             </div>
         </div>
 
-        <!-- Progress Bar -->
-        @if (isProcessing || (processedCount + errors.Count > 0 && processedCount + errors.Count < totalFiles))
+        <!-- Progress Panel (Collapsible) -->
+        @if (fileProgressList.Count > 0 || isProcessing)
         {
-            <div class="card mb-4">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between mb-2">
-                        <span>@(currentFileName ?? "Processing...")</span>
-                        <span>@(processedCount + errors.Count) / @totalFiles</span>
-                    </div>
-                    <div class="progress">
-                        <div class="progress-bar" role="progressbar" 
-                             style="width: @(totalFiles > 0 ? (processedCount + errors.Count) * 100 / totalFiles : 0)%">
+            <div class="card mb-4 fade-in">
+                <div class="card-header d-flex justify-content-between align-items-center collapse-header"
+                     @onclick="() => progressExpanded = !progressExpanded"
+                     aria-expanded="@progressExpanded">
+                    <span>Processing Progress (@(processedCount + errors.Count) / @totalFiles)</span>
+                    <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6,9 12,15 18,9"></polyline>
+                    </svg>
+                </div>
+                @if (progressExpanded)
+                {
+                    <div class="card-body">
+                        <!-- Progress bar -->
+                        <div class="progress mb-3">
+                            <div class="progress-bar" role="progressbar" 
+                                 style="width: @(totalFiles > 0 ? (processedCount + errors.Count) * 100 / totalFiles : 0)%">
+                            </div>
+                        </div>
+                        
+                        <!-- File list with timings -->
+                        <div class="progress-file-list">
+                            @foreach (var file in fileProgressList)
+                            {
+                                <div class="progress-file-item @(file.IsProcessing ? "processing" : file.IsSuccess ? "success" : "error")">
+                                    <span class="file-name">
+                                        @if (file.IsProcessing)
+                                        {
+                                            <div class="spinner me-2" style="width: 0.9rem; height: 0.9rem; display: inline-block; vertical-align: middle; border-width: 2px; border-color: var(--primary-light); border-top-color: var(--accent-color);"></div>
+                                        }
+                                        @file.FileName
+                                    </span>
+                                    <span class="file-time">
+                                        @if (file.IsProcessing)
+                                        {
+                                            <span>Processing...</span>
+                                        }
+                                        else if (file.Duration.HasValue)
+                                        {
+                                            @FormatDuration(file.Duration.Value)
+                                        }
+                                    </span>
+                                </div>
+                            }
                         </div>
                     </div>
-                </div>
+                }
             </div>
         }
     }
@@ -221,23 +255,35 @@
                 <span>Analysis Results (@results.Count documents)</span>
                 <div class="d-flex gap-2 align-items-center">
                     <div class="view-toggle">
-                        <button class="btn @(showRawJson ? "" : "active")" @onclick="() => showRawJson = false">
+                        <button class="btn @(viewMode == ViewMode.Formatted ? "active" : "")" @onclick="() => viewMode = ViewMode.Formatted">
                             Formatted
                         </button>
-                        <button class="btn @(showRawJson ? "active" : "")" @onclick="() => showRawJson = true">
+                        <button class="btn @(viewMode == ViewMode.RawJson ? "active" : "")" @onclick="() => viewMode = ViewMode.RawJson">
                             Raw JSON
                         </button>
+                        <button class="btn @(viewMode == ViewMode.RawCsv ? "active" : "")" @onclick="() => viewMode = ViewMode.RawCsv">
+                            Raw CSV
+                        </button>
                     </div>
-                    <button class="btn btn-outline-light btn-sm" @onclick="DownloadResults">
+                    <button class="btn btn-outline-light btn-sm" @onclick="DownloadResultsJson">
                         Download JSON
+                    </button>
+                    <button class="btn btn-outline-light btn-sm" @onclick="DownloadResultsCsv">
+                        Download CSV
                     </button>
                 </div>
             </div>
             <div class="card-body">
-                @if (showRawJson)
+                @if (viewMode == ViewMode.RawJson)
                 {
                     <div class="json-display">
                         <pre>@GetFormattedExportJson()</pre>
+                    </div>
+                }
+                else if (viewMode == ViewMode.RawCsv)
+                {
+                    <div class="json-display">
+                        <pre>@GenerateCsv()</pre>
                     </div>
                 }
                 else
@@ -247,7 +293,9 @@
                         <div class="result-item">
                             <div class="result-item-header" @onclick="() => ToggleResult(result.FileId)">
                                 <div>
-                                    <strong>@result.FileName</strong>
+                                    <a href="@GetFileUrl(result.FileId)" target="_blank" @onclick:stopPropagation="true" class="file-link">
+                                        <strong>@result.FileName</strong>
+                                    </a>
                                     @if (result.Analysis != null)
                                     {
                                         <span class="badge-status badge-success ms-2">Analyzed</span>
@@ -277,17 +325,24 @@
     private List<DocumentResult> results = new();
     private List<DocumentError> errors = new();
     private HashSet<string> expandedResults = new();
+    private List<FileProgress> fileProgressList = new();
     
     private bool settingsExpanded = true;
     private bool settingsSaved = false;
     private bool isSigningIn = false;
     private bool isProcessing = false;
-    private bool showRawJson = false;
+    private ViewMode viewMode = ViewMode.Formatted;
+    private bool progressExpanded = true;
+
+    private enum ViewMode { Formatted, RawJson, RawCsv }
     
     private int totalFiles = 0;
     private int processedCount = 0;
     private string? currentFileName;
     private string? authError;
+    private DateTime? currentFileStartTime;
+
+    private record FileProgress(string FileName, TimeSpan? Duration, bool IsSuccess, bool IsProcessing = false);
 
     private bool CanStartAnalysis => 
         AuthService.IsAuthenticated &&
@@ -392,6 +447,7 @@
         isProcessing = true;
         results.Clear();
         errors.Clear();
+        fileProgressList.Clear();
         processedCount = 0;
         totalFiles = 0;
         currentFileName = "Fetching file list...";
@@ -421,6 +477,10 @@
             foreach (var file in files)
             {
                 currentFileName = file.Name;
+                currentFileStartTime = DateTime.UtcNow;
+                
+                // Add file to progress list as "processing"
+                fileProgressList.Add(new FileProgress(file.Name, null, false, true));
                 StateHasChanged();
 
                 var (result, error) = await AnalyzerService.AnalyzeDocumentAsync(
@@ -428,6 +488,15 @@
                     AuthService.CurrentToken!.AccessToken,
                     settings.GeminiApiKey,
                     settings.GoogleAppsScriptUrl);
+
+                var duration = DateTime.UtcNow - currentFileStartTime.Value;
+                
+                // Update the file progress entry
+                var index = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
+                if (index >= 0)
+                {
+                    fileProgressList[index] = new FileProgress(file.Name, duration, result != null, false);
+                }
 
                 if (result != null)
                 {
@@ -450,6 +519,7 @@
         {
             isProcessing = false;
             currentFileName = null;
+            currentFileStartTime = null;
             StateHasChanged();
         }
     }
@@ -479,12 +549,83 @@
         });
     }
 
-    private async Task DownloadResults()
+    private async Task DownloadResultsJson()
     {
         var json = GetFormattedExportJson();
         var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.json";
         
         await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
+    }
+
+    private async Task DownloadResultsCsv()
+    {
+        var csv = GenerateCsv();
+        var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.csv";
+        
+        await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
+    }
+
+    private static string GetFileUrl(string fileId) => $"https://drive.google.com/file/d/{fileId}/view";
+
+    private string GenerateCsv()
+    {
+        var sb = new System.Text.StringBuilder();
+        
+        // CSV Header
+        sb.AppendLine("FileName,FileUrl,TitleHebrew,TitleEnglish,SummaryHebrew,SummaryEnglish,SubjectHeadings,Languages,CreationDates,CreationPlaceHebrew,CreationPlaceEnglish,AuthorsHebrew,AuthorsEnglish,ProcessedAt");
+        
+        foreach (var result in results)
+        {
+            var analysis = result.Analysis;
+            if (analysis == null) continue;
+            
+            var row = new List<string>
+            {
+                EscapeCsvField(result.FileName),
+                EscapeCsvField(GetFileUrl(result.FileId)),
+                EscapeCsvField(analysis.TitleHebrew),
+                EscapeCsvField(analysis.TitleEnglish),
+                EscapeCsvField(analysis.SummaryHebrew),
+                EscapeCsvField(analysis.SummaryEnglish),
+                EscapeCsvField(string.Join("|", analysis.SubjectHeadings)),
+                EscapeCsvField(string.Join("|", analysis.Languages)),
+                EscapeCsvField(string.Join("|", analysis.CreationDates)),
+                EscapeCsvField(analysis.CreationPlace?.Hebrew?.ToString() ?? ""),
+                EscapeCsvField(analysis.CreationPlace?.English?.ToString() ?? ""),
+                EscapeCsvField(string.Join("|", analysis.Authors.Select(a => a.Hebrew?.FullName ?? "").Where(n => !string.IsNullOrEmpty(n)))),
+                EscapeCsvField(string.Join("|", analysis.Authors.Select(a => a.English?.FullName ?? "").Where(n => !string.IsNullOrEmpty(n)))),
+                EscapeCsvField(result.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss"))
+            };
+            
+            sb.AppendLine(string.Join(",", row));
+        }
+        
+        return sb.ToString();
+    }
+
+    private static string EscapeCsvField(string field)
+    {
+        if (string.IsNullOrEmpty(field)) return "\"\"";
+        
+        // If field contains comma, quote, newline, or pipe - wrap in quotes and escape quotes
+        if (field.Contains(',') || field.Contains('"') || field.Contains('\n') || field.Contains('\r'))
+        {
+            return $"\"{field.Replace("\"", "\"\"")}\"";
+        }
+        return $"\"{field}\"";
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        if (duration.TotalMinutes >= 1)
+        {
+            return $"{duration.Minutes}m {duration.Seconds}s";
+        }
+        if (duration.TotalSeconds >= 1)
+        {
+            return $"{duration.TotalSeconds:F1}s";
+        }
+        return $"{duration.TotalMilliseconds:F0}ms";
     }
 
     public void Dispose()
