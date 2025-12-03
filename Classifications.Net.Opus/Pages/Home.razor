@@ -714,38 +714,94 @@
 
     private string GenerateCsv()
     {
+        if (currentSchema == null || results.Count == 0) return "";
+        
         var sb = new System.Text.StringBuilder();
         
-        // CSV Header
-        sb.AppendLine("FileName,FileUrl,TitleHebrew,TitleEnglish,SummaryHebrew,SummaryEnglish,SubjectHeadings,Languages,CreationDates,CreationPlaceHebrew,CreationPlaceEnglish,AuthorsHebrew,AuthorsEnglish,ProcessedAt");
+        // Build header from schema fields
+        var headers = new List<string> { "FileName", "FileUrl" };
+        foreach (var field in currentSchema.Fields)
+        {
+            headers.Add(field.DisplayName);
+        }
+        headers.Add("ProcessedAt");
+        sb.AppendLine(string.Join(",", headers.Select(h => EscapeCsvField(h))));
         
+        // Build rows
         foreach (var result in results)
         {
-            var analysis = result.Analysis;
-            if (analysis == null) continue;
+            if (result.Analysis == null) continue;
             
             var row = new List<string>
             {
                 EscapeCsvField(result.FileName),
-                EscapeCsvField(GetFileUrl(result.FileId)),
-                EscapeCsvField(analysis.TitleHebrew),
-                EscapeCsvField(analysis.TitleEnglish),
-                EscapeCsvField(analysis.SummaryHebrew),
-                EscapeCsvField(analysis.SummaryEnglish),
-                EscapeCsvField(string.Join("|", analysis.SubjectHeadings)),
-                EscapeCsvField(string.Join("|", analysis.Languages)),
-                EscapeCsvField(string.Join("|", analysis.CreationDates)),
-                EscapeCsvField(analysis.CreationPlace?.Hebrew?.ToString() ?? ""),
-                EscapeCsvField(analysis.CreationPlace?.English?.ToString() ?? ""),
-                EscapeCsvField(string.Join("|", analysis.Authors.Select(a => a.Hebrew?.FullName ?? "").Where(n => !string.IsNullOrEmpty(n)))),
-                EscapeCsvField(string.Join("|", analysis.Authors.Select(a => a.English?.FullName ?? "").Where(n => !string.IsNullOrEmpty(n)))),
-                EscapeCsvField(result.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss"))
+                EscapeCsvField(GetFileUrl(result.FileId))
             };
             
+            foreach (var field in currentSchema.Fields)
+            {
+                var value = GetFieldValueForCsv(result.Analysis, field);
+                row.Add(EscapeCsvField(value));
+            }
+            
+            row.Add(EscapeCsvField(result.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss")));
             sb.AppendLine(string.Join(",", row));
         }
         
         return sb.ToString();
+    }
+
+    private string GetFieldValueForCsv(DynamicAnalysis analysis, SchemaField field)
+    {
+        var rawValue = analysis.GetRawField(field.Name);
+        if (rawValue == null) return "";
+        
+        return field.Type switch
+        {
+            FieldType.String => rawValue.Value.ValueKind == JsonValueKind.String 
+                ? rawValue.Value.GetString() ?? "" 
+                : rawValue.Value.ToString(),
+            FieldType.StringArray => string.Join("|", 
+                rawValue.Value.EnumerateArray()
+                    .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : e.ToString())
+                    .Where(s => !string.IsNullOrEmpty(s))),
+            FieldType.Object => FlattenObjectForCsv(rawValue.Value, field.ChildFields),
+            FieldType.ObjectArray => FlattenObjectArrayForCsv(rawValue.Value, field.ChildFields),
+            _ => ""
+        };
+    }
+
+    private string FlattenObjectForCsv(JsonElement element, List<SchemaField>? childFields)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return "";
+        
+        var parts = new List<string>();
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.String)
+            {
+                var val = prop.Value.GetString();
+                if (!string.IsNullOrEmpty(val))
+                    parts.Add(val);
+            }
+            else if (prop.Value.ValueKind == JsonValueKind.Object)
+            {
+                parts.Add(FlattenObjectForCsv(prop.Value, null));
+            }
+        }
+        return string.Join(" ", parts.Where(p => !string.IsNullOrEmpty(p)));
+    }
+
+    private string FlattenObjectArrayForCsv(JsonElement element, List<SchemaField>? childFields)
+    {
+        if (element.ValueKind != JsonValueKind.Array) return "";
+        
+        var items = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            items.Add(FlattenObjectForCsv(item, childFields));
+        }
+        return string.Join("|", items.Where(i => !string.IsNullOrEmpty(i)));
     }
 
     private static string EscapeCsvField(string field)
@@ -780,122 +836,15 @@
 }
 
 @code {
-    private RenderFragment RenderAnalysisDetails(DocumentAnalysis analysis, string? rawJson) => __builder =>
+    private RenderFragment RenderAnalysisDetails(DynamicAnalysis analysis, string? rawJson) => __builder =>
     {
+        if (currentSchema == null) return;
+        
         <div class="row g-4">
-            @* Subject Headings *@
-            <div class="col-md-6">
-                <h6 class="text-muted mb-2">Library of Congress Subject Headings</h6>
-                @if (analysis.SubjectHeadings.Any())
-                {
-                    <ol class="mb-0">
-                        @foreach (var heading in analysis.SubjectHeadings)
-                        {
-                            <li>@heading</li>
-                        }
-                    </ol>
-                }
-                else
-                {
-                    <span class="text-muted">None identified</span>
-                }
-            </div>
-
-            @* Languages *@
-            <div class="col-md-6">
-                <h6 class="text-muted mb-2">Languages</h6>
-                @if (analysis.Languages.Any())
-                {
-                    <span>@string.Join(", ", analysis.Languages)</span>
-                }
-                else
-                {
-                    <span class="text-muted">Unspecified</span>
-                }
-            </div>
-
-            @* Hebrew Title & Summary *@
-            <div class="col-12">
-                <h6 class="text-muted mb-2">Hebrew</h6>
-                <div class="rtl p-3 bg-light rounded">
-                    <strong>@(string.IsNullOrEmpty(analysis.TitleHebrew) ? "No title" : analysis.TitleHebrew)</strong>
-                    @if (!string.IsNullOrEmpty(analysis.SummaryHebrew))
-                    {
-                        <p class="mb-0 mt-2">@analysis.SummaryHebrew</p>
-                    }
-                </div>
-            </div>
-
-            @* English Title & Summary *@
-            <div class="col-12">
-                <h6 class="text-muted mb-2">English</h6>
-                <div class="p-3 bg-light rounded">
-                    <strong>@(string.IsNullOrEmpty(analysis.TitleEnglish) ? "No title" : analysis.TitleEnglish)</strong>
-                    @if (!string.IsNullOrEmpty(analysis.SummaryEnglish))
-                    {
-                        <p class="mb-0 mt-2">@analysis.SummaryEnglish</p>
-                    }
-                </div>
-            </div>
-
-            @* Dates *@
-            <div class="col-md-4">
-                <h6 class="text-muted mb-2">Creation Dates</h6>
-                @if (analysis.CreationDates.Any())
-                {
-                    <span>@string.Join(", ", analysis.CreationDates)</span>
-                }
-                else
-                {
-                    <span class="text-muted">Unknown</span>
-                }
-            </div>
-
-            @* Place *@
-            <div class="col-md-4">
-                <h6 class="text-muted mb-2">Creation Place</h6>
-                @if (analysis.CreationPlace?.IsEmpty == false)
-                {
-                    @if (analysis.CreationPlace.Hebrew?.IsEmpty == false)
-                    {
-                        <div class="rtl">@analysis.CreationPlace.Hebrew.ToString()</div>
-                    }
-                    @if (analysis.CreationPlace.English?.IsEmpty == false)
-                    {
-                        <div>@analysis.CreationPlace.English.ToString()</div>
-                    }
-                }
-                else
-                {
-                    <span class="text-muted">Unknown</span>
-                }
-            </div>
-
-            @* Authors *@
-            <div class="col-md-4">
-                <h6 class="text-muted mb-2">Authors</h6>
-                @if (analysis.Authors.Any())
-                {
-                    @foreach (var author in analysis.Authors)
-                    {
-                        <div>
-                            @if (author.Hebrew != null)
-                            {
-                                <span class="rtl">@author.Hebrew.FullName</span>
-                                <span> / </span>
-                            }
-                            @if (author.English != null)
-                            {
-                                <span>@author.English.FullName</span>
-                            }
-                        </div>
-                    }
-                }
-                else
-                {
-                    <span class="text-muted">Unknown</span>
-                }
-            </div>
+            @foreach (var field in currentSchema.Fields)
+            {
+                @RenderField(field, analysis)
+            }
 
             @* Raw JSON Toggle *@
             <div class="col-12">
@@ -908,4 +857,254 @@
             </div>
         </div>
     };
+
+    private RenderFragment RenderField(SchemaField field, DynamicAnalysis analysis) => __builder =>
+    {
+        var rawValue = analysis.GetRawField(field.Name);
+        if (rawValue == null) return;
+        
+        // Determine column width based on field type and content
+        var colClass = field.Type switch
+        {
+            FieldType.String when field.Name.Contains("summary", StringComparison.OrdinalIgnoreCase) => "col-12",
+            FieldType.String when field.Name.Contains("title", StringComparison.OrdinalIgnoreCase) => "col-12",
+            FieldType.Object => "col-md-4",
+            FieldType.ObjectArray => "col-md-4",
+            _ => "col-md-6"
+        };
+        
+        // Check if field should be RTL (Hebrew)
+        var isRtl = field.Name.Contains("hebrew", StringComparison.OrdinalIgnoreCase) ||
+                    field.DisplayName.Contains("Hebrew", StringComparison.OrdinalIgnoreCase);
+
+        <div class="@colClass">
+            <h6 class="text-muted mb-2">@field.DisplayName</h6>
+            @switch (field.Type)
+            {
+                case FieldType.String:
+                    @RenderStringField(rawValue.Value, isRtl)
+                    break;
+                    
+                case FieldType.StringArray:
+                    @RenderStringArrayField(rawValue.Value)
+                    break;
+                    
+                case FieldType.Object:
+                    @RenderObjectField(rawValue.Value, field.ChildFields, isRtl)
+                    break;
+                    
+                case FieldType.ObjectArray:
+                    @RenderObjectArrayField(rawValue.Value, field.ChildFields)
+                    break;
+            }
+        </div>
+    };
+
+    private RenderFragment RenderStringField(JsonElement element, bool isRtl) => __builder =>
+    {
+        var value = element.ValueKind == JsonValueKind.String 
+            ? element.GetString() 
+            : element.ToString();
+            
+        if (string.IsNullOrEmpty(value))
+        {
+            <span class="text-muted">Not specified</span>
+        }
+        else if (isRtl)
+        {
+            <div class="rtl p-3 bg-light rounded">@value</div>
+        }
+        else
+        {
+            <div class="p-3 bg-light rounded">@value</div>
+        }
+    };
+
+    private RenderFragment RenderStringArrayField(JsonElement element) => __builder =>
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            <span class="text-muted">Invalid format</span>
+            return;
+        }
+        
+        var items = element.EnumerateArray()
+            .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : e.ToString())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .ToList();
+            
+        if (items.Count == 0)
+        {
+            <span class="text-muted">None identified</span>
+        }
+        else
+        {
+            <ol class="mb-0">
+                @foreach (var item in items)
+                {
+                    <li>@item</li>
+                }
+            </ol>
+        }
+    };
+
+    private RenderFragment RenderObjectField(JsonElement element, List<SchemaField>? childFields, bool isRtl) => __builder =>
+    {
+        if (element.ValueKind == JsonValueKind.Null)
+        {
+            <span class="text-muted">Unknown</span>
+            return;
+        }
+        
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            <span class="text-muted">Invalid format</span>
+            return;
+        }
+        
+        // Check for bilingual structure (hebrew/english nested objects)
+        var hasHebrew = element.TryGetProperty("hebrew", out var hebrewEl);
+        var hasEnglish = element.TryGetProperty("english", out var englishEl);
+        
+        if (hasHebrew || hasEnglish)
+        {
+            // Render bilingual format
+            @if (hasHebrew && hebrewEl.ValueKind == JsonValueKind.Object)
+            {
+                var hebrewChildFields = childFields?.FirstOrDefault(f => f.Name == "hebrew")?.ChildFields;
+                var hebrewValue = ExtractDisplayValue(hebrewEl, hebrewChildFields);
+                if (!string.IsNullOrEmpty(hebrewValue))
+                {
+                    <div class="rtl">@hebrewValue</div>
+                }
+            }
+            @if (hasEnglish && englishEl.ValueKind == JsonValueKind.Object)
+            {
+                var englishChildFields = childFields?.FirstOrDefault(f => f.Name == "english")?.ChildFields;
+                var englishValue = ExtractDisplayValue(englishEl, englishChildFields);
+                if (!string.IsNullOrEmpty(englishValue))
+                {
+                    <div>@englishValue</div>
+                }
+            }
+            @if ((!hasHebrew || hebrewEl.ValueKind == JsonValueKind.Null) && 
+                 (!hasEnglish || englishEl.ValueKind == JsonValueKind.Null))
+            {
+                <span class="text-muted">Unknown</span>
+            }
+        }
+        else
+        {
+            // Simple object - extract all string values
+            var displayValue = ExtractDisplayValue(element, childFields);
+            if (string.IsNullOrEmpty(displayValue))
+            {
+                <span class="text-muted">Unknown</span>
+            }
+            else
+            {
+                <div class="@(isRtl ? "rtl" : "")">@displayValue</div>
+            }
+        }
+    };
+
+    private RenderFragment RenderObjectArrayField(JsonElement element, List<SchemaField>? childFields) => __builder =>
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            <span class="text-muted">Invalid format</span>
+            return;
+        }
+        
+        var items = element.EnumerateArray().ToList();
+        
+        if (items.Count == 0)
+        {
+            <span class="text-muted">Unknown</span>
+            return;
+        }
+        
+        @foreach (var item in items)
+        {
+            <div class="mb-2">
+                @if (item.ValueKind == JsonValueKind.Object && childFields != null)
+                {
+                    // Check for bilingual structure (hebrew/english)
+                    var hasHebrew = item.TryGetProperty("hebrew", out var hebrewEl);
+                    var hasEnglish = item.TryGetProperty("english", out var englishEl);
+                    
+                    if (hasHebrew || hasEnglish)
+                    {
+                        // Render bilingual format
+                        @if (hasHebrew && hebrewEl.ValueKind == JsonValueKind.Object)
+                        {
+                            var hebrewValue = ExtractDisplayValue(hebrewEl, childFields.FirstOrDefault(f => f.Name == "hebrew")?.ChildFields);
+                            if (!string.IsNullOrEmpty(hebrewValue))
+                            {
+                                <span class="rtl">@hebrewValue</span>
+                            }
+                        }
+                        @if (hasHebrew && hasEnglish && hebrewEl.ValueKind == JsonValueKind.Object && englishEl.ValueKind == JsonValueKind.Object)
+                        {
+                            <span> / </span>
+                        }
+                        @if (hasEnglish && englishEl.ValueKind == JsonValueKind.Object)
+                        {
+                            var englishValue = ExtractDisplayValue(englishEl, childFields.FirstOrDefault(f => f.Name == "english")?.ChildFields);
+                            if (!string.IsNullOrEmpty(englishValue))
+                            {
+                                <span>@englishValue</span>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Generic object array item
+                        var displayValue = ExtractDisplayValue(item, childFields);
+                        <span>@displayValue</span>
+                    }
+                }
+                else
+                {
+                    <span>@item.ToString()</span>
+                }
+            </div>
+        }
+    };
+
+    private string ExtractDisplayValue(JsonElement element, List<SchemaField>? childFields)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            return element.ToString();
+            
+        var parts = new List<string>();
+        
+        if (childFields != null)
+        {
+            foreach (var field in childFields)
+            {
+                if (element.TryGetProperty(field.Name, out var propValue) && 
+                    propValue.ValueKind == JsonValueKind.String)
+                {
+                    var val = propValue.GetString();
+                    if (!string.IsNullOrEmpty(val))
+                        parts.Add(val);
+                }
+            }
+        }
+        else
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    var val = prop.Value.GetString();
+                    if (!string.IsNullOrEmpty(val))
+                        parts.Add(val);
+                }
+            }
+        }
+        
+        return string.Join(" ", parts);
+    }
 }

@@ -87,8 +87,8 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
                 });
             }
 
-            // Try to parse the Gemini response
-            var (analysis, parseError) = TryParseAnalysis(analyzerResponse.RawText);
+            // Try to parse the Gemini response as dynamic analysis
+            var (analysis, parseError) = TryParseDynamicAnalysis(analyzerResponse.RawText);
             
             if (analysis != null)
             {
@@ -132,48 +132,32 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
         }
     }
 
-    private (DocumentAnalysis? Analysis, string? Error) TryParseAnalysis(string rawText)
+    private (DynamicAnalysis? Analysis, string? Error) TryParseDynamicAnalysis(string rawText)
     {
-        try
-        {
-            // First, try direct parsing
-            var analysis = JsonSerializer.Deserialize<DocumentAnalysis>(rawText, _jsonOptions);
+        // First, try direct parsing
+        var analysis = DynamicAnalysis.Parse(rawText);
+        if (analysis != null && analysis.Fields.Count > 0)
             return (analysis, null);
-        }
-        catch (JsonException ex)
+        
+        // Try to fix common Gemini JSON issues (unescaped quotes in strings)
+        var fixedJson = FixUnescapedQuotesInJson(rawText);
+        if (fixedJson != rawText)
         {
-            // Try to fix common Gemini JSON issues (unescaped quotes in strings)
-            var fixedJson = FixUnescapedQuotesInJson(rawText);
-            if (fixedJson != rawText)
-            {
-                try
-                {
-                    var analysis = JsonSerializer.Deserialize<DocumentAnalysis>(fixedJson, _jsonOptions);
-                    return (analysis, null);
-                }
-                catch (JsonException)
-                {
-                    // Continue to other fallbacks
-                }
-            }
-            
-            // Try to extract JSON from markdown code blocks if present
-            var jsonContent = ExtractJsonFromMarkdown(rawText);
-            if (jsonContent != null)
-            {
-                try
-                {
-                    var analysis = JsonSerializer.Deserialize<DocumentAnalysis>(jsonContent, _jsonOptions);
-                    return (analysis, null);
-                }
-                catch (JsonException innerEx)
-                {
-                    return (null, $"JSON parse error: {innerEx.Message}");
-                }
-            }
-            
-            return (null, $"JSON parse error: {ex.Message}");
+            analysis = DynamicAnalysis.Parse(fixedJson);
+            if (analysis != null && analysis.Fields.Count > 0)
+                return (analysis, null);
         }
+        
+        // Try to extract JSON from markdown code blocks if present
+        var jsonContent = ExtractJsonFromMarkdown(rawText);
+        if (jsonContent != null)
+        {
+            analysis = DynamicAnalysis.Parse(jsonContent);
+            if (analysis != null && analysis.Fields.Count > 0)
+                return (analysis, null);
+        }
+        
+        return (null, "Failed to parse JSON from response");
     }
 
     /// <summary>

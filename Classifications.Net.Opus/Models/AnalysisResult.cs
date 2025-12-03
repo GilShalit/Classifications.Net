@@ -136,7 +136,10 @@ public class DocumentResult
     [JsonPropertyName("fileUrl")]
     public string FileUrl => $"https://drive.google.com/file/d/{FileId}/view";
     
-    public DocumentAnalysis? Analysis { get; set; }
+    /// <summary>
+    /// Dynamic analysis result that adapts to any schema structure
+    /// </summary>
+    public DynamicAnalysis? Analysis { get; set; }
     public string? RawJson { get; set; }
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
 }
