@@ -445,21 +445,28 @@
 
     private async Task SaveSettings()
     {
-        await LocalStorage.SetItemAsync("app_settings", settings);
-        settingsSaved = true;
-        
-        // Re-initialize auth if client ID changed
-        if (!string.IsNullOrEmpty(settings.GoogleClientId))
+        try
         {
-            await AuthService.InitializeAsync(settings.GoogleClientId);
+            await LocalStorage.SetItemAsync("app_settings", settings);
+            settingsSaved = true;
+            
+            // Re-initialize auth if client ID changed
+            if (!string.IsNullOrEmpty(settings.GoogleClientId))
+            {
+                await AuthService.InitializeAsync(settings.GoogleClientId);
+            }
+            
+            // Hide the saved message after 2 seconds
+            _ = Task.Delay(2000).ContinueWith(_ =>
+            {
+                settingsSaved = false;
+                InvokeAsync(StateHasChanged);
+            });
         }
-        
-        // Hide the saved message after 2 seconds
-        _ = Task.Delay(2000).ContinueWith(_ =>
+        catch (Exception ex)
         {
-            settingsSaved = false;
-            InvokeAsync(StateHasChanged);
-        });
+            authError = $"Failed to save settings: {ex.Message}";
+        }
     }
 
     private void ToggleSettings()
@@ -514,13 +521,26 @@
     {
         if (currentSchema == null) return;
         
-        var json = SchemaStorage.ExportToJson(currentSchema);
-        var fileName = $"schema-{currentSchema.Name.ToLower().Replace(" ", "-")}-{DateTime.Now:yyyy-MM-dd}.json";
-        
-        await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
-        
-        schemaMessage = "Schema exported successfully!";
-        schemaMessageIsError = false;
+        try
+        {
+            var json = SchemaStorage.ExportToJson(currentSchema);
+            var fileName = $"schema-{currentSchema.Name.ToLower().Replace(" ", "-")}-{DateTime.Now:yyyy-MM-dd}.json";
+            
+            await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
+            
+            schemaMessage = "Schema exported successfully!";
+            schemaMessageIsError = false;
+        }
+        catch (InvalidOperationException ex)
+        {
+            schemaMessage = ex.Message;
+            schemaMessageIsError = true;
+        }
+        catch (Exception ex)
+        {
+            schemaMessage = $"Export failed: {ex.Message}";
+            schemaMessageIsError = true;
+        }
         ClearSchemaMessageAfterDelay();
     }
 
@@ -561,11 +581,19 @@
 
     private async Task ResetToDefaultSchema()
     {
-        currentSchema = SchemaStorage.GetDefaultSchema();
-        await SchemaStorage.SaveSchemaAsync(currentSchema);
-        
-        schemaMessage = "Schema reset to default!";
-        schemaMessageIsError = false;
+        try
+        {
+            currentSchema = SchemaStorage.GetDefaultSchema();
+            await SchemaStorage.SaveSchemaAsync(currentSchema);
+            
+            schemaMessage = "Schema reset to default!";
+            schemaMessageIsError = false;
+        }
+        catch (Exception ex)
+        {
+            schemaMessage = $"Failed to reset schema: {ex.Message}";
+            schemaMessageIsError = true;
+        }
         ClearSchemaMessageAfterDelay();
     }
 
@@ -696,18 +724,32 @@
 
     private async Task DownloadResultsJson()
     {
-        var json = GetFormattedExportJson();
-        var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.json";
-        
-        await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
+        try
+        {
+            var json = GetFormattedExportJson();
+            var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.json";
+            
+            await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
+        }
+        catch (Exception ex)
+        {
+            authError = $"Download failed: {ex.Message}";
+        }
     }
 
     private async Task DownloadResultsCsv()
     {
-        var csv = GenerateCsv();
-        var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.csv";
-        
-        await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
+        try
+        {
+            var csv = GenerateCsv();
+            var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.csv";
+            
+            await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
+        }
+        catch (Exception ex)
+        {
+            authError = $"Download failed: {ex.Message}";
+        }
     }
 
     private static string GetFileUrl(string fileId) => $"https://drive.google.com/file/d/{fileId}/view";

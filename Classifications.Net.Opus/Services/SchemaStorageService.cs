@@ -157,7 +157,11 @@ public class SchemaStorageService : ISchemaStorageService
                 ["maxLength"] = field.MaxLength
             };
             
-            dict[field.Name] = fieldObj;
+            if (!dict.TryAdd(field.Name, fieldObj))
+            {
+                throw new InvalidOperationException(
+                    $"Schema contains duplicate field name '{field.Name}'. Field names must be unique for export.");
+            }
         }
         
         return dict;
@@ -429,4 +433,3 @@ public class SchemaStorageService : ISchemaStorageService
         };
     }
 }
-
