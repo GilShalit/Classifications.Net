@@ -13,7 +13,8 @@ public interface IDocumentAnalyzerService
         DriveFile file, 
         string accessToken, 
         string geminiApiKey, 
-        string scriptUrl);
+        string scriptUrl,
+        string prompt);
 }
 
 public class DocumentAnalyzerService : IDocumentAnalyzerService
@@ -35,7 +36,8 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
         DriveFile file, 
         string accessToken, 
         string geminiApiKey, 
-        string scriptUrl)
+        string scriptUrl,
+        string prompt)
     {
         try
         {
@@ -44,7 +46,8 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
             {
                 fileId = file.Id,
                 accessToken = accessToken,
-                geminiApiKey = geminiApiKey
+                geminiApiKey = geminiApiKey,
+                prompt = prompt
             };
 
             // Call Apps Script via JavaScript (handles CORS/redirects properly)

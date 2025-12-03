@@ -6,6 +6,8 @@
 @inject IGoogleDriveService DriveService
 @inject IDocumentAnalyzerService AnalyzerService
 @inject ILocalStorageService LocalStorage
+@inject ISchemaStorageService SchemaStorage
+@inject IPromptGeneratorService PromptGenerator
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -72,6 +74,56 @@
                         <span class="ms-2 text-success">Settings saved!</span>
                     }
                 </div>
+            </div>
+        }
+    </div>
+
+    <!-- Schema Configuration Card -->
+    <div class="card mb-4 fade-in" style="animation-delay: 0.05s">
+        <div class="card-header d-flex justify-content-between align-items-center collapse-header"
+             @onclick="ToggleSchemaSettings"
+             aria-expanded="@schemaExpanded">
+            <span>Analysis Schema (@(currentSchema?.Name ?? "Default"))</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6,9 12,15 18,9"></polyline>
+            </svg>
+        </div>
+        @if (schemaExpanded)
+        {
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="d-flex gap-2 flex-wrap align-items-center">
+                        <span class="text-muted">Schema: <strong>@(currentSchema?.Name ?? "Default")</strong> v@(currentSchema?.Version ?? "1.0.0")</span>
+                        <span class="text-muted">|</span>
+                        <span class="text-muted">@(currentSchema?.Fields.Count ?? 0) fields</span>
+                        <span class="text-muted">|</span>
+                        <span class="text-muted">@(currentSchema?.Rules.Count ?? 0) rules</span>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="ExportSchema">
+                        Export Schema
+                    </button>
+                    <label class="btn btn-outline-secondary btn-sm mb-0">
+                        Import Schema
+                        <InputFile OnChange="ImportSchema" accept=".json" style="display: none;" />
+                    </label>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="ResetToDefaultSchema">
+                        Reset to Default
+                    </button>
+                </div>
+                @if (!string.IsNullOrEmpty(schemaMessage))
+                {
+                    <div class="mt-2 @(schemaMessageIsError ? "text-danger" : "text-success")">@schemaMessage</div>
+                }
+                
+                <!-- Preview generated prompt -->
+                <details class="mt-3">
+                    <summary class="text-muted" style="cursor: pointer;">Preview Generated Prompt</summary>
+                    <div class="json-display mt-2" style="max-height: 400px; overflow: auto;">
+                        <pre style="white-space: pre-wrap;">@(currentSchema != null ? PromptGenerator.GeneratePrompt(currentSchema) : "No schema loaded")</pre>
+                    </div>
+                </details>
             </div>
         }
     </div>
@@ -334,6 +386,12 @@
     private ViewMode viewMode = ViewMode.Formatted;
     private bool progressExpanded = true;
 
+    // Schema-related state
+    private AnalysisSchema? currentSchema;
+    private bool schemaExpanded = false;
+    private string? schemaMessage;
+    private bool schemaMessageIsError = false;
+
     private enum ViewMode { Formatted, RawJson, RawCsv }
     
     private int totalFiles = 0;
@@ -360,6 +418,14 @@
         {
             settings = storedSettings;
             settingsExpanded = false; // Collapse if settings already exist
+        }
+
+        // Load schema from localStorage or use default
+        currentSchema = await SchemaStorage.LoadSchemaAsync();
+        if (currentSchema == null)
+        {
+            currentSchema = SchemaStorage.GetDefaultSchema();
+            await SchemaStorage.SaveSchemaAsync(currentSchema);
         }
 
         // Initialize Google Auth if client ID exists
@@ -439,6 +505,79 @@
         await AuthService.SignOutAsync();
     }
 
+    private void ToggleSchemaSettings()
+    {
+        schemaExpanded = !schemaExpanded;
+    }
+
+    private async Task ExportSchema()
+    {
+        if (currentSchema == null) return;
+        
+        var json = SchemaStorage.ExportToJson(currentSchema);
+        var fileName = $"schema-{currentSchema.Name.ToLower().Replace(" ", "-")}-{DateTime.Now:yyyy-MM-dd}.json";
+        
+        await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
+        
+        schemaMessage = "Schema exported successfully!";
+        schemaMessageIsError = false;
+        ClearSchemaMessageAfterDelay();
+    }
+
+    private async Task ImportSchema(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var file = e.File;
+            if (file == null) return;
+
+            using var stream = file.OpenReadStream();
+            using var reader = new System.IO.StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+
+            var importedSchema = SchemaStorage.ImportFromJson(json);
+            if (importedSchema == null)
+            {
+                schemaMessage = "Failed to parse schema file. Please ensure it's valid JSON.";
+                schemaMessageIsError = true;
+                ClearSchemaMessageAfterDelay();
+                return;
+            }
+
+            currentSchema = importedSchema;
+            await SchemaStorage.SaveSchemaAsync(currentSchema);
+            
+            schemaMessage = $"Schema '{currentSchema.Name}' imported successfully!";
+            schemaMessageIsError = false;
+            ClearSchemaMessageAfterDelay();
+        }
+        catch (Exception ex)
+        {
+            schemaMessage = $"Error importing schema: {ex.Message}";
+            schemaMessageIsError = true;
+            ClearSchemaMessageAfterDelay();
+        }
+    }
+
+    private async Task ResetToDefaultSchema()
+    {
+        currentSchema = SchemaStorage.GetDefaultSchema();
+        await SchemaStorage.SaveSchemaAsync(currentSchema);
+        
+        schemaMessage = "Schema reset to default!";
+        schemaMessageIsError = false;
+        ClearSchemaMessageAfterDelay();
+    }
+
+    private void ClearSchemaMessageAfterDelay()
+    {
+        _ = Task.Delay(3000).ContinueWith(_ =>
+        {
+            schemaMessage = null;
+            InvokeAsync(StateHasChanged);
+        });
+    }
+
     private async Task StartAnalysis()
     {
         if (!CanStartAnalysis) return;
@@ -473,6 +612,11 @@
 
             StateHasChanged();
 
+            // Generate prompt from current schema
+            var prompt = currentSchema != null 
+                ? PromptGenerator.GeneratePrompt(currentSchema) 
+                : throw new InvalidOperationException("No analysis schema loaded");
+
             // Process each file
             foreach (var file in files)
             {
@@ -487,7 +631,8 @@
                     file,
                     AuthService.CurrentToken!.AccessToken,
                     settings.GeminiApiKey,
-                    settings.GoogleAppsScriptUrl);
+                    settings.GoogleAppsScriptUrl,
+                    prompt);
 
                 var duration = DateTime.UtcNow - currentFileStartTime.Value;
                 

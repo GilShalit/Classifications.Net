@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Classifications.Net.Opus")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+57cce26404ee948920c0b8942c9d2e0b44296b7c")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d0402e1d58683153a6c41bc6251f02d74608e313")]
 [assembly: System.Reflection.AssemblyProductAttribute("Classifications.Net.Opus")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Classifications.Net.Opus")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Classifications.Net.Opus.Models;
@@ -168,5 +169,107 @@ public class AnalysisResultsExport
     
     [JsonPropertyName("errors")]
     public List<DocumentError> Errors { get; set; } = new();
+}
+
+/// <summary>
+/// Dynamic analysis result that can handle any schema structure
+/// </summary>
+public class DynamicAnalysis
+{
+    /// <summary>
+    /// All fields parsed from the JSON response
+    /// </summary>
+    public Dictionary<string, JsonElement> Fields { get; set; } = new();
+    
+    /// <summary>
+    /// Raw JSON string for reference
+    /// </summary>
+    public string RawJson { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Get a field value as a specific type
+    /// </summary>
+    public T? GetField<T>(string fieldName)
+    {
+        if (!Fields.TryGetValue(fieldName, out var element))
+            return default;
+        
+        try
+        {
+            return element.Deserialize<T>();
+        }
+        catch
+        {
+            return default;
+        }
+    }
+
+    /// <summary>
+    /// Get a field value as string
+    /// </summary>
+    public string? GetString(string fieldName)
+    {
+        if (!Fields.TryGetValue(fieldName, out var element))
+            return null;
+        
+        return element.ValueKind == JsonValueKind.String ? element.GetString() : element.ToString();
+    }
+
+    /// <summary>
+    /// Get a field value as string array
+    /// </summary>
+    public List<string>? GetStringArray(string fieldName)
+    {
+        if (!Fields.TryGetValue(fieldName, out var element))
+            return null;
+        
+        if (element.ValueKind != JsonValueKind.Array)
+            return null;
+        
+        var result = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            var value = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
+            if (value != null)
+                result.Add(value);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Check if a field exists
+    /// </summary>
+    public bool HasField(string fieldName) => Fields.ContainsKey(fieldName);
+
+    /// <summary>
+    /// Get the raw JsonElement for a field
+    /// </summary>
+    public JsonElement? GetRawField(string fieldName)
+    {
+        return Fields.TryGetValue(fieldName, out var element) ? element : null;
+    }
+
+    /// <summary>
+    /// Parse a JSON string into a DynamicAnalysis object
+    /// </summary>
+    public static DynamicAnalysis? Parse(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var analysis = new DynamicAnalysis { RawJson = json };
+            
+            foreach (var property in doc.RootElement.EnumerateObject())
+            {
+                analysis.Fields[property.Name] = property.Value.Clone();
+            }
+            
+            return analysis;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }
 

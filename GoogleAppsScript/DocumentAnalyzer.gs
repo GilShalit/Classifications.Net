@@ -21,61 +21,6 @@
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
 /**
- * The analysis prompt sent to Gemini
- */
-const ANALYSIS_PROMPT = `You are a document analysis assistant. Analyze the provided PDF document and extract the following information. IMPORTANT: Ignore the first page of the document completely when performing your analysis.
-
-Please provide your response in the following JSON format exactly:
-
-{
-  "subjectHeadings": ["string array of up to 3 Library of Congress Subject Headings, ordered by prominence (most prominent first)"],
-  "languages": ["string array of languages from: English, French, Hebrew, Yiddish, German, Other, Unspecified - ordered by prominence"],
-  "titleHebrew": "A concise title in Hebrew containing only essential information",
-  "summaryHebrew": "A summary in Hebrew, 300 words or less",
-  "titleEnglish": "A concise title in English containing only essential information",
-  "summaryEnglish": "A summary in English, 300 words or less",
-  "creationDates": ["Array of dates in YYYY-MM-DD, YYYY-MM, or YYYY format only. Do not fill in missing parts with default values. Order ascending. Empty array if unknown."],
-  "creationPlace": {
-    "hebrew": {
-      "streetAddress": "Street address in Hebrew if known, or null",
-      "city": "City in Hebrew if known, or null",
-      "stateOrRegion": "State/Region in Hebrew if known, or null",
-      "country": "Country in Hebrew if known, or null"
-    },
-    "english": {
-      "streetAddress": "Street address in English if known, or null",
-      "city": "City in English if known, or null",
-      "stateOrRegion": "State/Region in English if known, or null",
-      "country": "Country in English if known, or null"
-    }
-  },
-  "authors": [
-    {
-      "hebrew": {
-        "surname": "Author surname in Hebrew",
-        "givenNames": "Author given names in Hebrew"
-      },
-      "english": {
-        "surname": "Author surname in English",
-        "givenNames": "Author given names in English"
-      }
-    }
-  ]
-}
-
-IMPORTANT RULES:
-1. Skip the first page entirely when analyzing the document.
-2. For subject headings, use official Library of Congress Subject Headings terminology.
-3. For languages, only use values from this list: English, French, Hebrew, Yiddish, German, Other, Unspecified.
-4. For dates, use ONLY these formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not guess or fill in unknown parts.
-5. If creation place cannot be determined, set creationPlace to null.
-6. If authors cannot be identified, set authors to an empty array.
-7. Order multiple items by prominence (most prominent/important first) unless otherwise specified.
-8. Ensure the JSON is valid and properly escaped.
-
-Analyze the document now:`;
-
-/**
  * Handles POST requests from the Blazor application
  * @param {Object} e - The event object containing POST data
  * @returns {TextOutput} JSON response
@@ -84,13 +29,13 @@ function doPost(e) {
   try {
     // Parse the incoming request
     const requestData = JSON.parse(e.postData.contents);
-    const { fileId, accessToken, geminiApiKey } = requestData;
+    const { fileId, accessToken, geminiApiKey, prompt } = requestData;
     
     // Validate required parameters
-    if (!fileId || !geminiApiKey) {
+    if (!fileId || !geminiApiKey || !prompt) {
       return createJsonResponse({
         success: false,
-        error: 'Missing required parameters: fileId and geminiApiKey are required'
+        error: 'Missing required parameters: fileId, geminiApiKey, and prompt are required'
       });
     }
     
@@ -117,7 +62,7 @@ function doPost(e) {
     const mimeType = fileBlob.getContentType() || 'application/pdf';
     
     // Call Gemini API and get raw text response
-    const rawText = callGeminiApi(base64Content, mimeType, geminiApiKey);
+    const rawText = callGeminiApi(base64Content, mimeType, geminiApiKey, prompt);
     
     // Return raw text - client will parse it (better error handling)
     return createJsonResponse({
@@ -174,9 +119,10 @@ function getFileWithToken(fileId, accessToken) {
  * @param {string} base64Content - Base64 encoded file content
  * @param {string} mimeType - The file's MIME type
  * @param {string} apiKey - Gemini API key
+ * @param {string} prompt - The analysis prompt to send to Gemini
  * @returns {string} Raw text response from Gemini (JSON parsing done on client)
  */
-function callGeminiApi(base64Content, mimeType, apiKey) {
+function callGeminiApi(base64Content, mimeType, apiKey, prompt) {
   const url = `${GEMINI_API_URL}?key=${apiKey}`;
   
   const requestBody = {
@@ -184,7 +130,7 @@ function callGeminiApi(base64Content, mimeType, apiKey) {
       {
         parts: [
           {
-            text: ANALYSIS_PROMPT
+            text: prompt
           },
           {
             inline_data: {
@@ -253,12 +199,14 @@ function testAnalysis() {
   // Replace with your actual values for testing
   const testFileId = 'YOUR_TEST_FILE_ID';
   const testApiKey = 'YOUR_GEMINI_API_KEY';
+  const testPrompt = 'Your test prompt here';
   
   const mockEvent = {
     postData: {
       contents: JSON.stringify({
         fileId: testFileId,
-        geminiApiKey: testApiKey
+        geminiApiKey: testApiKey,
+        prompt: testPrompt
       })
     }
   };
