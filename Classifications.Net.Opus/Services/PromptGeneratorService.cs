@@ -61,7 +61,12 @@ public class PromptGeneratorService : IPromptGeneratorService
             switch (field.Type)
             {
                 case FieldType.String:
-                    sb.AppendLine($"{indentStr}\"{field.Name}\": \"{field.PromptInstruction}\"{comma}");
+                    var stringInstruction = field.PromptInstruction;
+                    if (field.AllowedValues != null && field.AllowedValues.Count > 0)
+                    {
+                        stringInstruction += $" (allowed values: {string.Join(", ", field.AllowedValues)})";
+                    }
+                    sb.AppendLine($"{indentStr}\"{field.Name}\": \"{stringInstruction}\"{comma}");
                     break;
 
                 case FieldType.StringArray:

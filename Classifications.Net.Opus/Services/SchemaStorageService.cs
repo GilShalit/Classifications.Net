@@ -63,7 +63,19 @@ public class SchemaStorageService : ISchemaStorageService
 
     public string ExportToJson(AnalysisSchema schema)
     {
-        var json = JsonSerializer.Serialize(schema, _jsonOptions);
+        // Convert to dictionary format for export (field names as keys)
+        var exportObject = new Dictionary<string, object?>
+        {
+            ["name"] = schema.Name,
+            ["version"] = schema.Version,
+            ["systemInstruction"] = schema.SystemInstruction,
+            ["fields"] = ConvertFieldsToDictionary(schema.Fields),
+            ["rules"] = schema.Rules,
+            ["createdAt"] = schema.CreatedAt,
+            ["modifiedAt"] = schema.ModifiedAt
+        };
+        
+        var json = JsonSerializer.Serialize(exportObject, _jsonOptions);
         
         // Add comment header with type options
         var header = """
@@ -88,12 +100,119 @@ public class SchemaStorageService : ISchemaStorageService
             var jsonLines = lines.SkipWhile(line => line.TrimStart().StartsWith("//") || string.IsNullOrWhiteSpace(line));
             var cleanJson = string.Join('\n', jsonLines);
             
-            return JsonSerializer.Deserialize<AnalysisSchema>(cleanJson, _jsonOptions);
+            using var doc = JsonDocument.Parse(cleanJson);
+            var root = doc.RootElement;
+            
+            var schema = new AnalysisSchema
+            {
+                Name = root.GetProperty("name").GetString() ?? "Unnamed Schema",
+                Version = root.GetProperty("version").GetString() ?? "1.0.0",
+                SystemInstruction = root.GetProperty("systemInstruction").GetString() ?? "",
+                Fields = ConvertDictionaryToFields(root.GetProperty("fields")),
+                Rules = root.TryGetProperty("rules", out var rulesElement) 
+                    ? rulesElement.EnumerateArray().Select(r => r.GetString() ?? "").ToList() 
+                    : new List<string>(),
+                CreatedAt = root.TryGetProperty("createdAt", out var createdAt) 
+                    ? createdAt.GetDateTime() 
+                    : DateTime.UtcNow,
+                ModifiedAt = root.TryGetProperty("modifiedAt", out var modifiedAt) 
+                    ? modifiedAt.GetDateTime() 
+                    : DateTime.UtcNow
+            };
+            
+            return schema;
         }
         catch
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Converts a list of SchemaFields to a dictionary keyed by field name (for export)
+    /// </summary>
+    private Dictionary<string, object?> ConvertFieldsToDictionary(List<SchemaField> fields)
+    {
+        var dict = new Dictionary<string, object?>();
+        
+        foreach (var field in fields)
+        {
+            var fieldObj = new Dictionary<string, object?>
+            {
+                ["displayName"] = field.DisplayName,
+                ["type"] = field.Type switch
+                {
+                    FieldType.String => "string",
+                    FieldType.StringArray => "array",
+                    FieldType.Object => "object",
+                    FieldType.ObjectArray => "objectArray",
+                    _ => "string"
+                },
+                ["displayDescription"] = field.DisplayDescription,
+                ["promptInstruction"] = field.PromptInstruction,
+                ["isRequired"] = field.IsRequired,
+                ["allowedValues"] = field.AllowedValues,
+                ["childFields"] = field.ChildFields != null ? ConvertFieldsToDictionary(field.ChildFields) : null,
+                ["maxItems"] = field.MaxItems,
+                ["maxLength"] = field.MaxLength
+            };
+            
+            dict[field.Name] = fieldObj;
+        }
+        
+        return dict;
+    }
+
+    /// <summary>
+    /// Converts a dictionary JSON element back to a list of SchemaFields (for import)
+    /// </summary>
+    private List<SchemaField> ConvertDictionaryToFields(JsonElement fieldsElement)
+    {
+        var fields = new List<SchemaField>();
+        
+        foreach (var property in fieldsElement.EnumerateObject())
+        {
+            var fieldName = property.Name;
+            var fieldObj = property.Value;
+            
+            var field = new SchemaField
+            {
+                Name = fieldName,
+                DisplayName = fieldObj.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "",
+                Type = fieldObj.TryGetProperty("type", out var t) ? ParseFieldType(t.GetString()) : FieldType.String,
+                DisplayDescription = fieldObj.TryGetProperty("displayDescription", out var dd) ? dd.GetString() ?? "" : "",
+                PromptInstruction = fieldObj.TryGetProperty("promptInstruction", out var pi) ? pi.GetString() ?? "" : "",
+                IsRequired = fieldObj.TryGetProperty("isRequired", out var ir) && ir.GetBoolean(),
+                AllowedValues = fieldObj.TryGetProperty("allowedValues", out var av) && av.ValueKind != JsonValueKind.Null
+                    ? av.EnumerateArray().Select(v => v.GetString() ?? "").ToList()
+                    : null,
+                ChildFields = fieldObj.TryGetProperty("childFields", out var cf) && cf.ValueKind != JsonValueKind.Null
+                    ? ConvertDictionaryToFields(cf)
+                    : null,
+                MaxItems = fieldObj.TryGetProperty("maxItems", out var mi) && mi.ValueKind != JsonValueKind.Null
+                    ? mi.GetInt32()
+                    : null,
+                MaxLength = fieldObj.TryGetProperty("maxLength", out var ml) && ml.ValueKind != JsonValueKind.Null
+                    ? ml.GetInt32()
+                    : null
+            };
+            
+            fields.Add(field);
+        }
+        
+        return fields;
+    }
+
+    private static FieldType ParseFieldType(string? value)
+    {
+        return value switch
+        {
+            "string" => FieldType.String,
+            "array" => FieldType.StringArray,
+            "object" => FieldType.Object,
+            "objectArray" => FieldType.ObjectArray,
+            _ => FieldType.String
+        };
     }
 
     public AnalysisSchema GetDefaultSchema()
