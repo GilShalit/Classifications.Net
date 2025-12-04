@@ -83,12 +83,12 @@ public class PromptGeneratorService : IPromptGeneratorService
                     break;
 
                 case FieldType.Object:
-                    var objectDescription = BuildObjectDescription(field);
+                    var objectDescription = BuildObjectDescription(field, isInArray: false);
                     sb.AppendLine($"{indentStr}\"{field.Name}\": \"{objectDescription}\"{comma}");
                     break;
 
                 case FieldType.ObjectArray:
-                    var arrayDescription = BuildObjectArrayDescription(field);
+                    var arrayDescription = BuildObjectDescription(field, isInArray: true);
                     sb.AppendLine($"{indentStr}\"{field.Name}\": \"{arrayDescription}\"{comma}");
                     break;
             }
@@ -96,9 +96,9 @@ public class PromptGeneratorService : IPromptGeneratorService
     }
 
     /// <summary>
-    /// Build a natural language description for an ObjectArray field
+    /// Build a natural language description for an Object or ObjectArray field
     /// </summary>
-    private string BuildObjectArrayDescription(SchemaField field)
+    private string BuildObjectDescription(SchemaField field, bool isInArray = false)
     {
         var sb = new StringBuilder();
         
@@ -108,33 +108,16 @@ public class PromptGeneratorService : IPromptGeneratorService
         // Describe the structure
         if (field.ChildFields != null && field.ChildFields.Count > 0)
         {
-            sb.Append(". For each item, create a JSON object with ");
+            sb.Append(isInArray 
+                ? ". Each item should have " 
+                : ". This object should have ");
             sb.Append(DescribeChildFields(field.ChildFields));
         }
 
-        if (field.MaxItems.HasValue)
+        // MaxItems only applies to arrays
+        if (isInArray && field.MaxItems.HasValue)
         {
             sb.Append($" (max {field.MaxItems} items)");
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>
-    /// Build a natural language description for an Object field
-    /// </summary>
-    private string BuildObjectDescription(SchemaField field)
-    {
-        var sb = new StringBuilder();
-        
-        // Start with the field's own instruction
-        sb.Append(field.PromptInstruction);
-        
-        // Describe the structure
-        if (field.ChildFields != null && field.ChildFields.Count > 0)
-        {
-            sb.Append(". This object should have ");
-            sb.Append(DescribeChildFields(field.ChildFields));
         }
 
         return sb.ToString();
@@ -192,23 +175,31 @@ public class PromptGeneratorService : IPromptGeneratorService
                 return arrayDesc;
 
             case FieldType.Object:
-                var objectDesc = $"a child object called '{field.Name}' for {field.PromptInstruction.ToLower()}";
-                if (field.ChildFields != null && field.ChildFields.Count > 0)
-                {
-                    objectDesc += $" which should have {DescribeChildFields(field.ChildFields)}";
-                }
-                return objectDesc;
-
             case FieldType.ObjectArray:
-                var objArrayDesc = $"an array called '{field.Name}' for {field.PromptInstruction.ToLower()}";
-                if (field.ChildFields != null && field.ChildFields.Count > 0)
-                {
-                    objArrayDesc += $", where each item has {DescribeChildFields(field.ChildFields)}";
-                }
-                return objArrayDesc;
+                return DescribeObjectField(field, isArray: field.Type == FieldType.ObjectArray);
 
             default:
                 return $"'{field.Name}'";
         }
+    }
+
+    /// <summary>
+    /// Describe an Object or ObjectArray field in natural language
+    /// </summary>
+    private string DescribeObjectField(SchemaField field, bool isArray)
+    {
+        var prefix = isArray 
+            ? $"an array called '{field.Name}' for" 
+            : $"a child object called '{field.Name}' for";
+        var desc = $"{prefix} {field.PromptInstruction.ToLower()}";
+        
+        if (field.ChildFields != null && field.ChildFields.Count > 0)
+        {
+            desc += isArray 
+                ? $", where each item has {DescribeChildFields(field.ChildFields)}" 
+                : $" which should have {DescribeChildFields(field.ChildFields)}";
+        }
+        
+        return desc;
     }
 }
