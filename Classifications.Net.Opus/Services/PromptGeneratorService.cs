@@ -108,10 +108,37 @@ public class PromptGeneratorService : IPromptGeneratorService
         // Describe the structure
         if (field.ChildFields != null && field.ChildFields.Count > 0)
         {
-            sb.Append(isInArray 
-                ? ". Each item should have " 
-                : ". This object should have ");
-            sb.Append(DescribeChildFields(field.ChildFields));
+            // Check if we have multiple Object-type children - if so, use structured format
+            var objectChildren = field.ChildFields
+                .Where(f => f.Type == FieldType.Object || f.Type == FieldType.ObjectArray)
+                .ToList();
+            
+            if (objectChildren.Count >= 2)
+            {
+                // Use the new structured format for multiple object children
+                sb.Append(isInArray 
+                    ? ". Each item should have " 
+                    : ". This object should have ");
+                
+                // List the child object names
+                var childNames = objectChildren.Select(c => $"'{c.Name}'").ToList();
+                sb.Append($"{objectChildren.Count} child objects called {string.Join(" and ", childNames)}. ");
+                
+                // Describe each child object separately
+                foreach (var child in objectChildren)
+                {
+                    sb.Append(DescribeObjectChildInDetail(child));
+                    sb.Append(" ");
+                }
+            }
+            else
+            {
+                // Original behavior for simple cases
+                sb.Append(isInArray 
+                    ? ". Each item should have " 
+                    : ". This object should have ");
+                sb.Append(DescribeChildFields(field.ChildFields));
+            }
         }
 
         // MaxItems only applies to arrays
@@ -120,6 +147,46 @@ public class PromptGeneratorService : IPromptGeneratorService
             sb.Append($" (max {field.MaxItems} items)");
         }
 
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Describe an Object-type child field with its properties in detail
+    /// </summary>
+    private string DescribeObjectChildInDetail(SchemaField field)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"The '{field.Name}' child object will have {field.PromptInstruction.ToLower()}");
+        
+        if (field.ChildFields != null && field.ChildFields.Count > 0)
+        {
+            sb.Append($" with {field.ChildFields.Count} properties in it.");
+            
+            // Describe each property
+            var propertyDescriptions = new List<string>();
+            foreach (var child in field.ChildFields)
+            {
+                propertyDescriptions.Add(DescribeField(child));
+            }
+            
+            // Join with proper grammar
+            if (propertyDescriptions.Count == 1)
+            {
+                sb.Append($" {char.ToUpper(propertyDescriptions[0][0])}{propertyDescriptions[0].Substring(1)}.");
+            }
+            else if (propertyDescriptions.Count == 2)
+            {
+                sb.Append($" {char.ToUpper(propertyDescriptions[0][0])}{propertyDescriptions[0].Substring(1)}, and {propertyDescriptions[1]}.");
+            }
+            else
+            {
+                var allButLast = propertyDescriptions.Take(propertyDescriptions.Count - 1);
+                sb.Append($" {char.ToUpper(allButLast.First()[0])}{allButLast.First().Substring(1)}, ");
+                sb.Append(string.Join(", ", allButLast.Skip(1)));
+                sb.Append($", and {propertyDescriptions.Last()}.");
+            }
+        }
+        
         return sb.ToString();
     }
 

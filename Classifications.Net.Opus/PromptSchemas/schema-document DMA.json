@@ -131,7 +131,7 @@
       "displayName": "Creation Place",
       "type": "objectArray",
       "displayDescription": "Where the document was created",
-      "promptInstruction": "Array of locations where the document was created. Each location should be a string with the following format: Street Address, City, State/Region, Country. Empty array if unknown.",
+      "promptInstruction": "Array of one or more locations where the document was created, separated by pipe (|) signs, empty array if cannot be identified",
       "isRequired": false,
       "allowedValues": null,
       "childFields": {
@@ -255,7 +255,7 @@
       "displayName": "Authors",
       "type": "objectArray",
       "displayDescription": "Document authors",
-      "promptInstruction": "Array of authors, empty array if cannot be identified",
+      "promptInstruction": "Array of one or more authors of the document, separated by pipe (|) signs, empty array if cannot be identified",
       "isRequired": false,
       "allowedValues": null,
       "childFields": {

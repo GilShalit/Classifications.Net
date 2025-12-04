@@ -306,6 +306,14 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Analysis Results (@results.Count documents)</span>
                 <div class="d-flex gap-2 align-items-center">
+                    <label class="btn btn-outline-light btn-sm mb-0" style="cursor: pointer;">
+                        Import Results
+                        <InputFile OnChange="ImportResults" accept=".json" style="display: none;" />
+                    </label>
+                    @if (!string.IsNullOrEmpty(importResultsMessage))
+                    {
+                        <span class="@(importResultsMessageIsError ? "text-danger" : "text-success")" style="font-size: 0.85em;">@importResultsMessage</span>
+                    }
                     <div class="view-toggle">
                         <button class="btn @(viewMode == ViewMode.Formatted ? "active" : "")" @onclick="() => viewMode = ViewMode.Formatted">
                             Formatted
@@ -353,6 +361,33 @@
                                         <span class="badge-status badge-success ms-2">Analyzed</span>
                                     }
                                 </div>
+                                @if (result.Analysis != null)
+                                {
+                                    var hebrewTitle = result.Analysis.GetRawField("titleHebrew");
+                                    var englishTitle = result.Analysis.GetRawField("titleEnglish");
+                                    var hebrewTitleStr = hebrewTitle.HasValue && hebrewTitle.Value.ValueKind == JsonValueKind.String 
+                                        ? hebrewTitle.Value.GetString() : null;
+                                    var englishTitleStr = englishTitle.HasValue && englishTitle.Value.ValueKind == JsonValueKind.String 
+                                        ? englishTitle.Value.GetString() : null;
+                                    
+                                    if (!string.IsNullOrEmpty(hebrewTitleStr) || !string.IsNullOrEmpty(englishTitleStr))
+                                    {
+                                        <div class="result-titles ms-auto me-3" style="font-size: 0.85em; color: var(--text-secondary, #666); text-align: right;">
+                                            @if (!string.IsNullOrEmpty(englishTitleStr))
+                                            {
+                                                <span class="title-english">@englishTitleStr</span>
+                                            }
+                                            @if (!string.IsNullOrEmpty(hebrewTitleStr) && !string.IsNullOrEmpty(englishTitleStr))
+                                            {
+                                                <span class="mx-2">|</span>
+                                            }
+                                            @if (!string.IsNullOrEmpty(hebrewTitleStr))
+                                            {
+                                                <span class="title-hebrew rtl" dir="rtl">@hebrewTitleStr</span>
+                                            }
+                                        </div>
+                                    }
+                                }
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                                      style="transform: rotate(@(expandedResults.Contains(result.FileId) ? "180deg" : "0"))">
                                     <polyline points="6,9 12,15 18,9"></polyline>
@@ -367,6 +402,28 @@
                         </div>
                     }
                 }
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Empty state with import option -->
+        <div class="card fade-in">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Analysis Results (0 documents)</span>
+                <div class="d-flex gap-2 align-items-center">
+                    <label class="btn btn-outline-light btn-sm mb-0" style="cursor: pointer;">
+                        Import Results
+                        <InputFile OnChange="ImportResults" accept=".json" style="display: none;" />
+                    </label>
+                    @if (!string.IsNullOrEmpty(importResultsMessage))
+                    {
+                        <span class="@(importResultsMessageIsError ? "text-danger" : "text-success")" style="font-size: 0.85em;">@importResultsMessage</span>
+                    }
+                </div>
+            </div>
+            <div class="card-body text-center text-muted py-5">
+                <p class="mb-0">No results yet. Run an analysis or import previously saved results.</p>
             </div>
         </div>
     }
@@ -391,6 +448,10 @@
     private bool schemaExpanded = false;
     private string? schemaMessage;
     private bool schemaMessageIsError = false;
+
+    // Import results state
+    private string? importResultsMessage;
+    private bool importResultsMessageIsError = false;
 
     private enum ViewMode { Formatted, RawJson, RawCsv }
     
@@ -750,6 +811,79 @@
         {
             authError = $"Download failed: {ex.Message}";
         }
+    }
+
+    private async Task ImportResults(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var file = e.File;
+            if (file == null) return;
+
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB limit
+            using var reader = new System.IO.StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+
+            var options = new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            };
+
+            var importedData = JsonSerializer.Deserialize<AnalysisResultsExport>(json, options);
+            
+            if (importedData == null)
+            {
+                importResultsMessage = "Invalid results file";
+                importResultsMessageIsError = true;
+                ClearImportResultsMessageAfterDelay();
+                return;
+            }
+
+            // Clear existing results and load imported data
+            results.Clear();
+            errors.Clear();
+            expandedResults.Clear();
+            fileProgressList.Clear();
+
+            // Re-parse Analysis from RawJson for each document
+            foreach (var doc in importedData.Documents)
+            {
+                if (!string.IsNullOrEmpty(doc.RawJson) && doc.Analysis == null)
+                {
+                    doc.Analysis = DynamicAnalysis.Parse(doc.RawJson);
+                }
+                results.Add(doc);
+            }
+
+            foreach (var error in importedData.Errors)
+            {
+                errors.Add(error);
+            }
+
+            // Update statistics
+            totalFiles = results.Count + errors.Count;
+            processedCount = results.Count;
+            progressExpanded = false;
+
+            importResultsMessage = $"Loaded {results.Count} documents";
+            importResultsMessageIsError = false;
+            ClearImportResultsMessageAfterDelay();
+        }
+        catch (Exception ex)
+        {
+            importResultsMessage = $"Import failed: {ex.Message}";
+            importResultsMessageIsError = true;
+            ClearImportResultsMessageAfterDelay();
+        }
+    }
+
+    private void ClearImportResultsMessageAfterDelay()
+    {
+        _ = Task.Delay(4000).ContinueWith(_ =>
+        {
+            importResultsMessage = null;
+            InvokeAsync(StateHasChanged);
+        });
     }
 
     private static string GetFileUrl(string fileId) => $"https://drive.google.com/file/d/{fileId}/view";
