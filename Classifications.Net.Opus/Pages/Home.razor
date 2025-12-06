@@ -1065,7 +1065,7 @@
         var isRtl = field.Name.Contains("hebrew", StringComparison.OrdinalIgnoreCase) ||
                     field.DisplayName.Contains("Hebrew", StringComparison.OrdinalIgnoreCase);
 
-        <div class="@colClass">
+        <div class="@colClass border border-light-subtle rounded p-2">
             <h6 class="text-muted mb-2">@field.DisplayName</h6>
             @switch (field.Type)
             {
@@ -1127,12 +1127,14 @@
         }
         else
         {
-            <ol class="mb-0">
-                @foreach (var item in items)
-                {
-                    <li>@item</li>
-                }
-            </ol>
+            <div class="p-3 bg-light rounded">
+                <ol class="mb-0">
+                    @foreach (var item in items)
+                    {
+                        <li>@item</li>
+                    }
+                </ol>
+            </div>
         }
     };
 
@@ -1169,19 +1171,21 @@
             return;
         }
         
-        @foreach (var item in items)
-        {
-            <div class="mb-2">
-                @if (item.ValueKind == JsonValueKind.Object)
-                {
-                    @RenderObjectContent(item, childFields, isRtl: false, isInArray: true)
-                }
-                else
-                {
-                    <span>@item.ToString()</span>
-                }
-            </div>
-        }
+        <div class="p-3 bg-light rounded">
+            @foreach (var item in items)
+            {
+                <div class="mb-2">
+                    @if (item.ValueKind == JsonValueKind.Object)
+                    {
+                        @RenderObjectContent(item, childFields, isRtl: false, isInArray: true)
+                    }
+                    else
+                    {
+                        <span>@item.ToString()</span>
+                    }
+                </div>
+            }
+        </div>
     };
 
     /// <summary>
@@ -1230,14 +1234,16 @@
             else
             {
                 // Stacked format for single objects
-                @if (hasHebrewValue)
-                {
-                    <div class="rtl">@hebrewValue</div>
-                }
-                @if (hasEnglishValue)
-                {
-                    <div>@englishValue</div>
-                }
+                <div class="p-3 bg-light rounded">
+                    @if (hasHebrewValue)
+                    {
+                        <div class="rtl">@hebrewValue</div>
+                    }
+                    @if (hasEnglishValue)
+                    {
+                        <div>@englishValue</div>
+                    }
+                </div>
             }
         }
         else
@@ -1254,7 +1260,7 @@
             }
             else
             {
-                <div class="@(isRtl ? "rtl" : "")">@displayValue</div>
+                <div class="p-3 bg-light rounded @(isRtl ? "rtl" : "")">@displayValue</div>
             }
         }
     };
