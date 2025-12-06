@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @using Classifications.Net.Opus.Models
 @using Classifications.Net.Opus.Services
 @using System.Text.Json
@@ -1045,14 +1045,20 @@
         var rawValue = analysis.GetRawField(field.Name);
         if (rawValue == null) return;
         
-        // Determine column width based on field type and content
+        // Skip title fields - they're already displayed in the result item header
+        if (field.Name.Contains("title", StringComparison.OrdinalIgnoreCase))
+            return;
+        
+        // Column width layout rules (based on field name pattern matching, case-insensitive):
+        //   - Fields with "summary" in name → full width (col-12)
+        //   - Fields with "heading" or "topic" in name → two columns (col-md-6)
+        //   - All other fields (including any new fields added to schema) → three columns (col-md-4)
         var colClass = field.Type switch
         {
             FieldType.String when field.Name.Contains("summary", StringComparison.OrdinalIgnoreCase) => "col-12",
-            FieldType.String when field.Name.Contains("title", StringComparison.OrdinalIgnoreCase) => "col-12",
-            FieldType.Object => "col-md-4",
-            FieldType.ObjectArray => "col-md-4",
-            _ => "col-md-6"
+            FieldType.StringArray when field.Name.Contains("heading", StringComparison.OrdinalIgnoreCase) => "col-md-6",
+            FieldType.StringArray when field.Name.Contains("topic", StringComparison.OrdinalIgnoreCase) => "col-md-6",
+            _ => "col-md-4"
         };
         
         // Check if field should be RTL (Hebrew)
