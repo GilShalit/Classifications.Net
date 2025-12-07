@@ -11,6 +11,7 @@ public class AppSettings
     public string DriveFolderId { get; set; } = string.Empty;
     public string RootFolderId { get; set; } = string.Empty;
     public int MaxFilesToProcess { get; set; } = 5;
+    public int SkipFiles { get; set; } = 0;
 }
 
 /// <summary>

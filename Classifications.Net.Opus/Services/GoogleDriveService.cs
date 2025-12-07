@@ -19,7 +19,7 @@ public class DriveFolderInfo
 /// </summary>
 public interface IGoogleDriveService
 {
-    Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null);
+    Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null, int skipFiles = 0);
     Task<DriveFolderInfo?> GetFolderInfoAsync(string folderId, string accessToken);
     Task<List<string>> BuildFolderPathAsync(string analysisFolderId, string? rootFolderId, string accessToken);
 }
@@ -140,10 +140,13 @@ public class GoogleDriveService : IGoogleDriveService
         return await BuildPathRecursiveAsync(parentId, rootFolderId, accessToken, pathParts);
     }
 
-    public async Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null)
+    public async Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null, int skipFiles = 0)
     {
         var allFiles = new List<DriveFile>();
         string? pageToken = null;
+        
+        // Calculate total files needed (skip + max) to know when to stop fetching
+        var totalNeeded = skipFiles + (maxFiles ?? int.MaxValue);
         
         // Query for PDF files in the specified folder
         var query = $"'{folderId}' in parents and mimeType='application/pdf' and trashed=false";
@@ -151,7 +154,7 @@ public class GoogleDriveService : IGoogleDriveService
         
         do
         {
-            var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}&pageSize=100";
+            var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}&orderBy=name&pageSize=100";
             
             if (!string.IsNullOrEmpty(pageToken))
             {
@@ -179,10 +182,10 @@ public class GoogleDriveService : IGoogleDriveService
             {
                 allFiles.AddRange(result.Files);
                 
-                // Check if we've reached the max files limit
-                if (maxFiles.HasValue && allFiles.Count >= maxFiles.Value)
+                // Check if we've fetched enough files (skip + max)
+                if (allFiles.Count >= totalNeeded)
                 {
-                    return allFiles.Take(maxFiles.Value).ToList();
+                    break;
                 }
             }
 
@@ -190,7 +193,14 @@ public class GoogleDriveService : IGoogleDriveService
             
         } while (!string.IsNullOrEmpty(pageToken));
 
-        return allFiles;
+        // Apply skip and take
+        var filesToReturn = allFiles.Skip(skipFiles);
+        if (maxFiles.HasValue)
+        {
+            filesToReturn = filesToReturn.Take(maxFiles.Value);
+        }
+        
+        return filesToReturn.ToList();
     }
 }
 
