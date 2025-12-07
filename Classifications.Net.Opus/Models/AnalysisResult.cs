@@ -140,8 +140,26 @@ public class DocumentResult
     /// Dynamic analysis result that adapts to any schema structure
     /// </summary>
     public DynamicAnalysis? Analysis { get; set; }
+    
+    /// <summary>
+    /// Raw JSON response (excluded from JSON export)
+    /// </summary>
+    [JsonIgnore]
     public string? RawJson { get; set; }
+    
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
+    
+    /// <summary>
+    /// File size in megabytes (one decimal place)
+    /// </summary>
+    [JsonPropertyName("fileSizeMB")]
+    public double FileSizeMB { get; set; }
+    
+    /// <summary>
+    /// Analysis duration in whole seconds
+    /// </summary>
+    [JsonPropertyName("analysisDurationSeconds")]
+    public int AnalysisDurationSeconds { get; set; }
 }
 
 /// <summary>

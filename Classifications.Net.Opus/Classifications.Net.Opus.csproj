@@ -5,6 +5,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    
+    <!-- Version Information -->
+    <Version>1.1.1</Version>
+    <AssemblyTitle>Classifications.Net Document Analyzer</AssemblyTitle>
+    <Product>Document Analyzer</Product>
+    <Description>AI-powered PDF document classification and analysis tool</Description>
   </PropertyGroup>
 
   <ItemGroup>

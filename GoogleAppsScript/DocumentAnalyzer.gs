@@ -87,7 +87,7 @@ function doGet(e) {
   return createJsonResponse({
     success: true,
     message: 'Document Analyzer API is running. Use POST to analyze documents.',
-    version: '1.0.0'
+    version: '1.1.0'
   });
 }
 
@@ -114,8 +114,13 @@ function getFileWithToken(fileId, accessToken) {
   return response.getBlob();
 }
 
+// Retry configuration
+const MAX_RETRIES = 3;
+const RETRY_DELAY_MS = 1000; // Initial delay, will be multiplied for exponential backoff
+
 /**
- * Calls the Gemini API with the document and returns raw text response
+ * Calls the Gemini API with the document and returns raw text response.
+ * Includes automatic retry logic for transient failures.
  * @param {string} base64Content - Base64 encoded file content
  * @param {string} mimeType - The file's MIME type
  * @param {string} apiKey - Gemini API key
@@ -145,11 +150,44 @@ function callGeminiApi(base64Content, mimeType, apiKey, prompt) {
       temperature: 0.1,
       topK: 32,
       topP: 1,
-      maxOutputTokens: 8192,
+      maxOutputTokens: 32768,
       responseMimeType: "application/json"
     }
   };
   
+  let lastError = null;
+  
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const result = executeGeminiRequest(url, requestBody, attempt);
+      return result;
+    } catch (error) {
+      lastError = error;
+      
+      // Check if this is a retryable error
+      if (isRetryableError(error) && attempt < MAX_RETRIES) {
+        const delayMs = RETRY_DELAY_MS * Math.pow(2, attempt - 1); // Exponential backoff
+        console.log(`Attempt ${attempt} failed: ${error.message}. Retrying in ${delayMs}ms...`);
+        Utilities.sleep(delayMs);
+        continue;
+      }
+      
+      // Non-retryable error or max retries reached
+      throw error;
+    }
+  }
+  
+  throw lastError;
+}
+
+/**
+ * Executes a single Gemini API request and processes the response
+ * @param {string} url - The API URL
+ * @param {Object} requestBody - The request payload
+ * @param {number} attempt - Current attempt number (for logging)
+ * @returns {string} Raw text response from Gemini
+ */
+function executeGeminiRequest(url, requestBody, attempt) {
   const response = UrlFetchApp.fetch(url, {
     method: 'POST',
     contentType: 'application/json',
@@ -160,25 +198,92 @@ function callGeminiApi(base64Content, mimeType, apiKey, prompt) {
   const responseCode = response.getResponseCode();
   const responseText = response.getContentText();
   
+  // Handle HTTP errors
   if (responseCode !== 200) {
-    throw new Error(`Gemini API error (${responseCode}): ${responseText}`);
+    const error = new Error(`Gemini API error (${responseCode}): ${responseText}`);
+    error.httpCode = responseCode;
+    throw error;
   }
   
   const geminiResponse = JSON.parse(responseText);
   
-  // Extract the text content from Gemini's response
+  // Check for response candidates
   if (!geminiResponse.candidates || !geminiResponse.candidates[0]) {
-    throw new Error('No response candidates from Gemini');
+    const error = new Error('No response candidates from Gemini');
+    error.isRetryable = true;
+    throw error;
   }
   
-  const textContent = geminiResponse.candidates[0].content?.parts?.[0]?.text;
+  const candidate = geminiResponse.candidates[0];
+  
+  // Check finishReason for diagnosis
+  const finishReason = candidate.finishReason;
+  
+  if (finishReason === 'MAX_TOKENS') {
+    throw new Error('Response truncated: output exceeded maxOutputTokens (32768). Consider simplifying the schema or reducing maxItems limits.');
+  }
+  
+  if (finishReason === 'SAFETY') {
+    const safetyRatings = candidate.safetyRatings 
+      ? JSON.stringify(candidate.safetyRatings) 
+      : 'unknown';
+    throw new Error(`Response blocked by safety filters. Safety ratings: ${safetyRatings}`);
+  }
+  
+  if (finishReason === 'RECITATION') {
+    throw new Error('Response blocked due to recitation/copyright concerns.');
+  }
+  
+  if (finishReason && finishReason !== 'STOP') {
+    // Log unexpected finish reasons but don't fail if we have content
+    console.log(`Unexpected finishReason: ${finishReason}`);
+  }
+  
+  // Extract the text content
+  const textContent = candidate.content?.parts?.[0]?.text;
   
   if (!textContent) {
-    throw new Error('No text content in Gemini response');
+    const error = new Error(`No text content in Gemini response (finishReason: ${finishReason || 'unknown'})`);
+    error.isRetryable = true;
+    throw error;
   }
   
   // Return raw text - let the client handle JSON parsing with error recovery
   return textContent;
+}
+
+/**
+ * Determines if an error is retryable
+ * @param {Error} error - The error to check
+ * @returns {boolean} True if the error is retryable
+ */
+function isRetryableError(error) {
+  // Explicitly marked as retryable
+  if (error.isRetryable) {
+    return true;
+  }
+  
+  // HTTP 5xx errors are retryable (server errors)
+  if (error.httpCode && error.httpCode >= 500 && error.httpCode < 600) {
+    return true;
+  }
+  
+  // HTTP 429 (rate limiting) is retryable
+  if (error.httpCode === 429) {
+    return true;
+  }
+  
+  // Certain error messages indicate transient issues
+  const retryableMessages = [
+    'no response candidates',
+    'no text content',
+    'timeout',
+    'temporarily unavailable',
+    'internal error'
+  ];
+  
+  const errorMessage = error.message.toLowerCase();
+  return retryableMessages.some(msg => errorMessage.includes(msg));
 }
 
 /**

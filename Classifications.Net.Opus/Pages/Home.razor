@@ -2,6 +2,7 @@
 @using Classifications.Net.Opus.Models
 @using Classifications.Net.Opus.Services
 @using System.Text.Json
+@using System.Reflection
 @inject IGoogleAuthService AuthService
 @inject IGoogleDriveService DriveService
 @inject IDocumentAnalyzerService AnalyzerService
@@ -13,9 +14,14 @@
 
 <!-- App Header -->
 <header class="app-header">
-    <div class="container">
-        <h1>Document Analyzer</h1>
-        <p class="subtitle">Analyze PDF documents with AI-powered classification</p>
+    <div class="container d-flex justify-content-between align-items-center">
+        <div>
+            <h1>Document Analyzer</h1>
+            <p class="subtitle mb-0">Analyze PDF documents with AI-powered classification</p>
+        </div>
+        <div class="text-end">
+            <span class="badge bg-secondary" title="Application version">v@(AppVersion)</span>
+        </div>
     </div>
 </header>
 
@@ -47,16 +53,41 @@
                         <div class="form-text">From Google AI Studio</div>
                     </div>
                     <div class="col-md-12">
-                        <label class="form-label">Google Apps Script URL</label>
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-label mb-0">Google Apps Script URL</label>
+                            @if (isCheckingApiVersion)
+                            {
+                                <div class="spinner" style="width: 0.9rem; height: 0.9rem; border-width: 2px;"></div>
+                            }
+                            else if (!string.IsNullOrEmpty(apiVersion))
+                            {
+                                <span class="badge @(apiVersion == "error" || apiVersion == "unavailable" ? "bg-warning" : "bg-success")">
+                                    API v@(apiVersion)
+                                </span>
+                            }
+                            <button type="button" class="btn btn-link btn-sm p-0" @onclick="CheckApiVersion" 
+                                    disabled="@(string.IsNullOrEmpty(settings.GoogleAppsScriptUrl) || isCheckingApiVersion)"
+                                    title="Check API version">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                                </svg>
+                            </button>
+                        </div>
                         <input type="text" class="form-control" @bind="settings.GoogleAppsScriptUrl"
                                placeholder="https://script.google.com/macros/s/.../exec" />
                         <div class="form-text">Deployed DocumentAnalyzer.gs web app URL</div>
                     </div>
-                    <div class="col-md-8">
-                        <label class="form-label">Google Drive Folder ID</label>
+                    <div class="col-md-6">
+                        <label class="form-label">Google Drive Folder ID (Analysis)</label>
                         <input type="text" class="form-control" @bind="settings.DriveFolderId"
                                placeholder="Folder ID from Google Drive URL" />
-                        <div class="form-text">The ID from the folder URL (after /folders/)</div>
+                        <div class="form-text">The folder containing PDFs to analyze</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Root Folder ID (Optional)</label>
+                        <input type="text" class="form-control" @bind="settings.RootFolderId"
+                               placeholder="Parent folder ID for export naming" />
+                        <div class="form-text">Used for export filenames (path from root to analysis folder)</div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Max Files</label>
@@ -93,7 +124,7 @@
             <div class="card-body">
                 <div class="mb-3">
                     <div class="d-flex gap-2 flex-wrap align-items-center">
-                        <span class="text-muted">Schema: <strong>@(currentSchema?.Name ?? "Default")</strong> v@(currentSchema?.Version ?? "1.0.0")</span>
+                        <span class="text-muted">Schema: <strong>@(currentSchema?.Name ?? "Default")</strong></span>
                         <span class="text-muted">|</span>
                         <span class="text-muted">@(currentSchema?.Fields.Count ?? 0) fields</span>
                         <span class="text-muted">|</span>
@@ -396,7 +427,7 @@
                             @if (expandedResults.Contains(result.FileId) && result.Analysis != null)
                             {
                                 <div class="result-item-body">
-                                    @RenderAnalysisDetails(result.Analysis, result.RawJson)
+                                    @RenderAnalysisDetails(result)
                                 </div>
                             }
                         </div>
@@ -430,6 +461,12 @@
 </div>
 
 @code {
+    // App version from assembly
+    private static string AppVersion => Assembly.GetExecutingAssembly()
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] 
+        ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString() 
+        ?? "1.0.0";
+
     private AppSettings settings = new();
     private List<DocumentResult> results = new();
     private List<DocumentError> errors = new();
@@ -452,6 +489,10 @@
     // Import results state
     private string? importResultsMessage;
     private bool importResultsMessageIsError = false;
+
+    // API version state
+    private string? apiVersion;
+    private bool isCheckingApiVersion = false;
 
     private enum ViewMode { Formatted, RawJson, RawCsv }
     
@@ -479,6 +520,9 @@
         {
             settings = storedSettings;
             settingsExpanded = false; // Collapse if settings already exist
+            
+            // Check API version in background
+            _ = CheckApiVersion();
         }
 
         // Load schema from localStorage or use default
@@ -517,6 +561,9 @@
                 await AuthService.InitializeAsync(settings.GoogleClientId);
             }
             
+            // Check API version
+            _ = CheckApiVersion();
+            
             // Hide the saved message after 2 seconds
             _ = Task.Delay(2000).ContinueWith(_ =>
             {
@@ -533,6 +580,44 @@
     private void ToggleSettings()
     {
         settingsExpanded = !settingsExpanded;
+    }
+
+    private async Task CheckApiVersion()
+    {
+        if (string.IsNullOrEmpty(settings.GoogleAppsScriptUrl))
+        {
+            apiVersion = null;
+            return;
+        }
+
+        isCheckingApiVersion = true;
+        StateHasChanged();
+
+        try
+        {
+            var response = await JS.InvokeAsync<JsonElement>("fetchApiVersion", settings.GoogleAppsScriptUrl);
+            
+            if (response.TryGetProperty("success", out var success) && success.GetBoolean())
+            {
+                if (response.TryGetProperty("version", out var version))
+                {
+                    apiVersion = version.GetString();
+                }
+            }
+            else
+            {
+                apiVersion = "error";
+            }
+        }
+        catch
+        {
+            apiVersion = "unavailable";
+        }
+        finally
+        {
+            isCheckingApiVersion = false;
+            StateHasChanged();
+        }
     }
 
     private async Task SignIn()
@@ -734,6 +819,15 @@
 
                 if (result != null)
                 {
+                    // Calculate file size in MB (one decimal place) from the DriveFile.Size (bytes as string)
+                    if (long.TryParse(file.Size, out var bytes))
+                    {
+                        result.FileSizeMB = Math.Round(bytes / (1024.0 * 1024.0), 1);
+                    }
+                    
+                    // Store the analysis duration in whole seconds
+                    result.AnalysisDurationSeconds = (int)Math.Round(duration.TotalSeconds);
+                    
                     results.Add(result);
                     processedCount++;
                 }
@@ -783,12 +877,39 @@
         });
     }
 
+    private async Task<string> GenerateExportFileNameAsync(string extension)
+    {
+        try
+        {
+            if (!AuthService.IsAuthenticated || string.IsNullOrEmpty(settings.DriveFolderId))
+            {
+                return $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
+            }
+
+            var pathParts = await DriveService.BuildFolderPathAsync(
+                settings.DriveFolderId,
+                settings.RootFolderId,
+                AuthService.CurrentToken!.AccessToken);
+
+            var pathString = pathParts.Count > 0 
+                ? string.Join(" - ", pathParts)
+                : "export";
+
+            return $"{pathString} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
+        }
+        catch
+        {
+            // Fallback if folder info can't be retrieved
+            return $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
+        }
+    }
+
     private async Task DownloadResultsJson()
     {
         try
         {
             var json = GetFormattedExportJson();
-            var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.json";
+            var fileName = await GenerateExportFileNameAsync("json");
             
             await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
         }
@@ -803,7 +924,7 @@
         try
         {
             var csv = GenerateCsv();
-            var fileName = $"analysis-results-{DateTime.Now:yyyy-MM-dd-HHmmss}.csv";
+            var fileName = await GenerateExportFileNameAsync("csv");
             
             await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
         }
@@ -901,6 +1022,8 @@
             headers.Add(field.DisplayName);
         }
         headers.Add("ProcessedAt");
+        headers.Add("FileSizeMB");
+        headers.Add("AnalysisDurationSeconds");
         sb.AppendLine(string.Join(",", headers.Select(h => EscapeCsvField(h))));
         
         // Build rows
@@ -921,6 +1044,8 @@
             }
             
             row.Add(EscapeCsvField(result.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss")));
+            row.Add(EscapeCsvField(result.FileSizeMB.ToString("F1")));
+            row.Add(EscapeCsvField(result.AnalysisDurationSeconds.ToString()));
             sb.AppendLine(string.Join(",", row));
         }
         
@@ -1004,11 +1129,7 @@
         {
             return $"{duration.Minutes}m {duration.Seconds}s";
         }
-        if (duration.TotalSeconds >= 1)
-        {
-            return $"{duration.TotalSeconds:F1}s";
-        }
-        return $"{duration.TotalMilliseconds:F0}ms";
+        return $"{(int)Math.Round(duration.TotalSeconds)}s";
     }
 
     public void Dispose()
@@ -1018,22 +1139,34 @@
 }
 
 @code {
-    private RenderFragment RenderAnalysisDetails(DynamicAnalysis analysis, string? rawJson) => __builder =>
+    private RenderFragment RenderAnalysisDetails(DocumentResult result) => __builder =>
     {
-        if (currentSchema == null) return;
+        if (currentSchema == null || result.Analysis == null) return;
         
         <div class="row g-4">
             @foreach (var field in currentSchema.Fields)
             {
-                @RenderField(field, analysis)
+                @RenderField(field, result.Analysis)
             }
+
+            @* File metadata section - at the bottom of each card *@
+            <div class="col-12">
+                <div class="d-flex gap-4 text-muted small border-top pt-3 mt-2">
+                    <span>
+                        <strong>File Size:</strong> @result.FileSizeMB.ToString("F1") MB
+                    </span>
+                    <span>
+                        <strong>Analysis Time:</strong> @result.AnalysisDurationSeconds seconds
+                    </span>
+                </div>
+            </div>
 
             @* Raw JSON Toggle *@
             <div class="col-12">
                 <details>
                     <summary class="text-muted" style="cursor: pointer;">View Raw JSON Response</summary>
                     <div class="json-display mt-2">
-                        <pre>@rawJson</pre>
+                        <pre>@result.RawJson</pre>
                     </div>
                 </details>
             </div>

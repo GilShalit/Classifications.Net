@@ -67,7 +67,6 @@ public class SchemaStorageService : ISchemaStorageService
         var exportObject = new Dictionary<string, object?>
         {
             ["name"] = schema.Name,
-            ["version"] = schema.Version,
             ["systemInstruction"] = schema.SystemInstruction,
             ["fields"] = ConvertFieldsToDictionary(schema.Fields),
             ["rules"] = schema.Rules,
@@ -106,7 +105,6 @@ public class SchemaStorageService : ISchemaStorageService
             var schema = new AnalysisSchema
             {
                 Name = root.GetProperty("name").GetString() ?? "Unnamed Schema",
-                Version = root.GetProperty("version").GetString() ?? "1.0.0",
                 SystemInstruction = root.GetProperty("systemInstruction").GetString() ?? "",
                 Fields = ConvertDictionaryToFields(root.GetProperty("fields")),
                 Rules = root.TryGetProperty("rules", out var rulesElement) 
@@ -224,7 +222,6 @@ public class SchemaStorageService : ISchemaStorageService
         return new AnalysisSchema
         {
             Name = "Document Analysis Schema",
-            Version = "1.0.0",
             SystemInstruction = "You are a document analysis assistant. Analyze the provided PDF document and extract the following information. IMPORTANT: Ignore the first page of the document completely when performing your analysis.",
             Fields = new List<SchemaField>
             {

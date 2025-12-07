@@ -5,11 +5,23 @@ using Classifications.Net.Opus.Models;
 namespace Classifications.Net.Opus.Services;
 
 /// <summary>
+/// Information about a Google Drive folder
+/// </summary>
+public class DriveFolderInfo
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public List<string>? Parents { get; set; }
+}
+
+/// <summary>
 /// Service for interacting with Google Drive API
 /// </summary>
 public interface IGoogleDriveService
 {
     Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null);
+    Task<DriveFolderInfo?> GetFolderInfoAsync(string folderId, string accessToken);
+    Task<List<string>> BuildFolderPathAsync(string analysisFolderId, string? rootFolderId, string accessToken);
 }
 
 public class GoogleDriveService : IGoogleDriveService
@@ -20,6 +32,112 @@ public class GoogleDriveService : IGoogleDriveService
     public GoogleDriveService(HttpClient httpClient)
     {
         _httpClient = httpClient;
+    }
+
+    /// <summary>
+    /// Gets folder metadata including name and parents
+    /// </summary>
+    public async Task<DriveFolderInfo?> GetFolderInfoAsync(string folderId, string accessToken)
+    {
+        var fields = "id,name,parents";
+        var url = $"{DriveApiBaseUrl}/files/{folderId}?fields={Uri.EscapeDataString(fields)}";
+
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        var response = await _httpClient.SendAsync(request);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        var content = await response.Content.ReadAsStringAsync();
+        return JsonSerializer.Deserialize<DriveFolderInfo>(content, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        });
+    }
+
+    /// <summary>
+    /// Builds a path of folder names from analysis folder up to (and including) the root folder.
+    /// If root folder is not an ancestor, returns only the analysis folder name.
+    /// If root and analysis folder are the same, returns the folder name once.
+    /// </summary>
+    public async Task<List<string>> BuildFolderPathAsync(string analysisFolderId, string? rootFolderId, string accessToken)
+    {
+        var pathParts = new List<string>();
+
+        // If no root folder specified, just get the analysis folder name
+        if (string.IsNullOrEmpty(rootFolderId))
+        {
+            var folderInfo = await GetFolderInfoAsync(analysisFolderId, accessToken);
+            if (folderInfo != null)
+            {
+                pathParts.Add(folderInfo.Name);
+            }
+            return pathParts;
+        }
+
+        // Same folder - return it once
+        if (analysisFolderId == rootFolderId)
+        {
+            var folderInfo = await GetFolderInfoAsync(analysisFolderId, accessToken);
+            if (folderInfo != null)
+            {
+                pathParts.Add(folderInfo.Name);
+            }
+            return pathParts;
+        }
+
+        // Recursively build path from analysis folder up to root folder
+        return await BuildPathRecursiveAsync(analysisFolderId, rootFolderId, accessToken, pathParts);
+    }
+
+    private async Task<List<string>> BuildPathRecursiveAsync(
+        string currentFolderId,
+        string rootFolderId,
+        string accessToken,
+        List<string> pathParts)
+    {
+        var folderInfo = await GetFolderInfoAsync(currentFolderId, accessToken);
+        if (folderInfo == null)
+        {
+            return pathParts;
+        }
+
+        // Add current folder name to the beginning of path
+        pathParts.Insert(0, folderInfo.Name);
+
+        // Check if we've reached the root folder
+        if (currentFolderId == rootFolderId)
+        {
+            return pathParts;
+        }
+
+        // No parents means we've reached My Drive root without finding our root folder
+        // In this case, return only the analysis folder (first item we added)
+        if (folderInfo.Parents == null || folderInfo.Parents.Count == 0)
+        {
+            // Root folder was not an ancestor - return only the analysis folder name
+            return new List<string> { pathParts[pathParts.Count - 1] };
+        }
+
+        var parentId = folderInfo.Parents[0];
+
+        // If parent IS the root folder, add root and stop
+        if (parentId == rootFolderId)
+        {
+            var rootInfo = await GetFolderInfoAsync(rootFolderId, accessToken);
+            if (rootInfo != null)
+            {
+                pathParts.Insert(0, rootInfo.Name);
+            }
+            return pathParts;
+        }
+
+        // Continue up the tree
+        return await BuildPathRecursiveAsync(parentId, rootFolderId, accessToken, pathParts);
     }
 
     public async Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null)

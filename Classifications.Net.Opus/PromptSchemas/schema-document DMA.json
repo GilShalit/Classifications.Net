@@ -6,7 +6,6 @@
 //
 {
   "name": "Prompt Schema for DMA",
-  "version": "1.1.0",
   "systemInstruction": "You are a archival document analyzer. Analyze the provided PDF document and extract the following information. IMPORTANT: Ignore the first page of the document completely when performing your analysis.",
   "fields": {
     "titleHebrew": {
@@ -745,6 +744,131 @@
       "maxItems": 5,
       "maxLength": null
     },
+    "events": {
+      "displayName": "Events",
+      "type": "objectArray",
+      "displayDescription": "Event names",
+      "promptInstruction": "Array of all events mentioned in the document. Empty array if cannot be identified",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Name",
+          "type": "string",
+          "displayDescription": "Event name in Hebrew",
+          "promptInstruction": "Event name in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Name",
+          "type": "string",
+          "displayDescription": "Event name in English",
+          "promptInstruction": "Event name in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": 5,
+      "maxLength": null
+    },
+    "isPrivate": {
+      "displayName": "Document Class",
+      "type": "string",
+      "displayDescription": "Private information",
+      "promptInstruction": "Find if document contains intimate private information. If it does then write 'private'. If not respond with an empty string",
+      "isRequired": true,
+      "allowedValues":null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "personsInImage": {
+      "displayName": "Persons in Image",
+      "type": "objectArray",
+      "displayDescription": "Persons apearing in image",
+      "promptInstruction": "If item contains an image of person or persons identify the people in the image and produce an array of objects. Empty array if cannot be identified",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Name",
+          "type": "object",
+          "displayDescription": "Person name in Hebrew",
+          "promptInstruction": "Person name in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Person surname in Hebrew",
+              "promptInstruction": "Person surname in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Person given names in Hebrew",
+              "promptInstruction": "Person given names in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Name",
+          "type": "object",
+          "displayDescription": "Person name in English",
+          "promptInstruction": "Person name in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Person surname in English",
+              "promptInstruction": "Person surname in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Person given names in English",
+              "promptInstruction": "Person given names in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": 5,
+      "maxLength": null
+    },
     "languages": {
       "displayName": "Languages",
       "type": "array",
@@ -807,11 +931,9 @@
     "Skip the first page entirely when analyzing the document.",
     "For languages, only use values from this list: English, French, Hebrew, Yiddish, German, Other, Unspecified.",
     "For dates, use ONLY these formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not guess or fill in unknown parts.",
-    "If creation place cannot be determined, set creationPlace to null.",
-    "If authors cannot be identified, set authors to an empty array.",
     "Order multiple items by prominence (most prominent/important first) unless otherwise specified.",
     "Ensure the JSON is valid and properly escaped."
   ],
   "createdAt": "2025-12-03T11:45:13.254Z",
-  "modifiedAt": "2025-12-03T11:45:13.254Z"
+  "modifiedAt": "2025-12-07T13:15:13.254Z"
 }

@@ -125,12 +125,6 @@ public class AnalysisSchema
     public string Name { get; set; } = "Default Schema";
 
     /// <summary>
-    /// Schema version
-    /// </summary>
-    [JsonPropertyName("version")]
-    public string Version { get; set; } = "1.0.0";
-
-    /// <summary>
     /// System instruction prefix for the AI (e.g., "You are a document analysis assistant...")
     /// </summary>
     [JsonPropertyName("systemInstruction")]

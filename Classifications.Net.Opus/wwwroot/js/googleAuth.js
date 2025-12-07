@@ -203,3 +203,39 @@ window.callAppsScript = async function (scriptUrl, payload) {
     }
 };
 
+/**
+ * Fetch API version from Google Apps Script endpoint (GET request)
+ * @param {string} scriptUrl - The deployed Apps Script URL
+ * @returns {Promise<object>} The response data with version info
+ */
+window.fetchApiVersion = async function (scriptUrl) {
+    try {
+        const response = await fetch(scriptUrl, {
+            method: 'GET',
+            redirect: 'follow'
+        });
+
+        if (!response.ok) {
+            return {
+                success: false,
+                error: `HTTP ${response.status}`
+            };
+        }
+
+        const text = await response.text();
+        try {
+            return JSON.parse(text);
+        } catch {
+            return {
+                success: false,
+                error: 'Invalid JSON response'
+            };
+        }
+    } catch (error) {
+        return {
+            success: false,
+            error: `Fetch error: ${error.message}`
+        };
+    }
+};
+

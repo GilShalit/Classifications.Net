@@ -9,6 +9,7 @@ public class AppSettings
     public string GeminiApiKey { get; set; } = string.Empty;
     public string GoogleAppsScriptUrl { get; set; } = string.Empty;
     public string DriveFolderId { get; set; } = string.Empty;
+    public string RootFolderId { get; set; } = string.Empty;
     public int MaxFilesToProcess { get; set; } = 5;
 }
 
