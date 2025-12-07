@@ -201,11 +201,6 @@ public class DynamicAnalysis
     /// All fields parsed from the JSON response
     /// </summary>
     public Dictionary<string, JsonElement> Fields { get; set; } = new();
-    
-    /// <summary>
-    /// Raw JSON string for reference
-    /// </summary>
-    public string RawJson { get; set; } = string.Empty;
 
     /// <summary>
     /// Get a field value as a specific type
@@ -278,7 +273,7 @@ public class DynamicAnalysis
         try
         {
             using var doc = JsonDocument.Parse(json);
-            var analysis = new DynamicAnalysis { RawJson = json };
+            var analysis = new DynamicAnalysis();
             
             foreach (var property in doc.RootElement.EnumerateObject())
             {
