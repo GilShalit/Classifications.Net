@@ -2,6 +2,16 @@
  * Classifications.Net Document Analyzer
  * Google Apps Script for analyzing PDF documents using Gemini API
  * 
+ * IMPORTANT NOTE ON FILE ACCESS:
+ * This script uses a two-tier authorization strategy for accessing Drive files:
+ * 1. Primary: Uses the OAuth access token provided by the client application
+ * 2. Fallback: If the token fails (e.g., expired), falls back to the script's own authorization
+ * 
+ * For the fallback to work, the Google account that deploys this script must have
+ * read access to the files being analyzed. If users are analyzing files from their
+ * own private Drive that the deployer doesn't have access to, the fallback won't help
+ * and the client must re-authenticate before continuing.
+ * 
  * DEPLOYMENT INSTRUCTIONS:
  * 1. Go to https://script.google.com and create a new project
  * 2. Copy this entire script into the Code.gs file
@@ -39,22 +49,36 @@ function doPost(e) {
       });
     }
     
-    // Get the file from Google Drive
+    // Get the file from Google Drive (with fallback for expired tokens)
     let fileBlob;
     try {
       if (accessToken) {
         // Use the provided access token to fetch the file
         fileBlob = getFileWithToken(fileId, accessToken);
       } else {
-        // Try using the script's own authorization
+        // No token provided, use script's own authorization
         const file = DriveApp.getFileById(fileId);
         fileBlob = file.getBlob();
       }
     } catch (driveError) {
-      return createJsonResponse({
-        success: false,
-        error: `Failed to access file from Drive: ${driveError.message}`
-      });
+      // If token failed (e.g., expired), try falling back to script's authorization
+      if (accessToken) {
+        try {
+          console.log(`Access token failed (${driveError.message}), falling back to script authorization`);
+          const file = DriveApp.getFileById(fileId);
+          fileBlob = file.getBlob();
+        } catch (fallbackError) {
+          return createJsonResponse({
+            success: false,
+            error: `Failed to access file: Token error: ${driveError.message}. Fallback error: ${fallbackError.message}`
+          });
+        }
+      } else {
+        return createJsonResponse({
+          success: false,
+          error: `Failed to access file from Drive: ${driveError.message}`
+        });
+      }
     }
     
     // Convert to base64
@@ -87,7 +111,7 @@ function doGet(e) {
   return createJsonResponse({
     success: true,
     message: 'Document Analyzer API is running. Use POST to analyze documents.',
-    version: '1.1.0'
+    version: '1.2.0'
   });
 }
 
