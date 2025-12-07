@@ -29,7 +29,7 @@
       "allowedValues": null,
       "childFields": null,
       "maxItems": null,
-      "maxLength": 300
+      "maxLength": 100
     },
     "titleEnglish": {
       "displayName": "Title (English)",
@@ -51,7 +51,29 @@
       "allowedValues": null,
       "childFields": null,
       "maxItems": null,
-      "maxLength": 300
+      "maxLength": 100
+    },
+    "subjectHeadings": {
+      "displayName": "Subject Headings",
+      "type": "array",
+      "displayDescription": "Library of Congress Subject Headings",
+      "promptInstruction": "string array of up to 3 most important Library of Congress Subject Headings, ordered by prominence (most prominent first)",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": 3,
+      "maxLength": null
+    },
+    "topicss": {
+      "displayName": "Main Topics",
+      "type": "array",
+      "displayDescription": "Topics discussed in the document",
+      "promptInstruction": "string array of up to 5 most important Topics discussed in the document, ordered by prominence (most prominent first)",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": 5,
+      "maxLength": null
     },
     "creationPlaces": {
       "displayName": "Creation Place",
@@ -257,6 +279,223 @@
       "maxItems": null,
       "maxLength": null
     },
+    "docClass": {
+      "displayName": "Document Class",
+      "type": "string",
+      "displayDescription": "Class of the document",
+      "promptInstruction": "The most fitting class of the document.",
+      "isRequired": true,
+      "allowedValues": [
+        "Certificate", "Communication Document", "Creative Fiction", "Creative Nonfiction", "EgoDocument", "Ephemera", "Image",
+        "Legal Document", "Report", "Medical Document", "Financial_Document", "Organization Papertrail"],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "recipient": {
+      "displayName": "Recipient",
+      "type": "object",
+      "displayDescription": "Document authors",
+      "promptInstruction": "The recipient of the document, only if the document class is 'Communication Document'",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Name",
+          "type": "object",
+          "displayDescription": "Author name in Hebrew",
+          "promptInstruction": "Author name in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Author surname in Hebrew",
+              "promptInstruction": "Author surname in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Author given names in Hebrew",
+              "promptInstruction": "Author given names in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Name",
+          "type": "object",
+          "displayDescription": "Author name in English",
+          "promptInstruction": "Author name in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Author surname in English",
+              "promptInstruction": "Author surname in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Author given names in English",
+              "promptInstruction": "Author given names in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "recipientAddress": {
+      "displayName": "Recipient Address",
+      "type": "object",
+      "displayDescription": "Where the document was created",
+      "promptInstruction": "Determine the document recipient's address, only if the item class is 'communication document'",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Address",
+          "type": "object",
+          "displayDescription": "Address in Hebrew",
+          "promptInstruction": "Address details in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "streetAddress": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in Hebrew",
+              "promptInstruction": "Street address in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in Hebrew",
+              "promptInstruction": "City in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "stateOrRegion": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in Hebrew",
+              "promptInstruction": "State/Region in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "country": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in Hebrew",
+              "promptInstruction": "Country in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Address",
+          "type": "object",
+          "displayDescription": "Address in English",
+          "promptInstruction": "Address details in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "streetAddress": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in English",
+              "promptInstruction": "Street address in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in English",
+              "promptInstruction": "City in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "stateOrRegion": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in English",
+              "promptInstruction": "State/Region in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "country": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in English",
+              "promptInstruction": "Country in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
     "creationDates": {
       "displayName": "Creation Dates",
       "type": "array",
@@ -268,25 +507,241 @@
       "maxItems": null,
       "maxLength": null
     },
-    "subjectHeadings": {
-      "displayName": "Subject Headings",
-      "type": "array",
-      "displayDescription": "Library of Congress Subject Headings",
-      "promptInstruction": "string array of up to 3 most important Library of Congress Subject Headings, ordered by prominence (most prominent first)",
-      "isRequired": true,
+    "persons": {
+      "displayName": "Persons",
+      "type": "objectArray",
+      "displayDescription": "Person names",
+      "promptInstruction": "Array of all persons mentioned in the document, but only if not the author and recipient. Empty array if cannot be identified",
+      "isRequired": false,
       "allowedValues": null,
-      "childFields": null,
-      "maxItems": 3,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Name",
+          "type": "object",
+          "displayDescription": "Author name in Hebrew",
+          "promptInstruction": "Author name in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Author surname in Hebrew",
+              "promptInstruction": "Author surname in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Author given names in Hebrew",
+              "promptInstruction": "Author given names in Hebrew",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Name",
+          "type": "object",
+          "displayDescription": "Author name in English",
+          "promptInstruction": "Author name in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "surname": {
+              "displayName": "Surname",
+              "type": "string",
+              "displayDescription": "Author surname in English",
+              "promptInstruction": "Author surname in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "givenNames": {
+              "displayName": "Given Names",
+              "type": "string",
+              "displayDescription": "Author given names in English",
+              "promptInstruction": "Author given names in English",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": 5,
       "maxLength": null
     },
-    "topicss": {
-      "displayName": "Main Topics",
-      "type": "array",
-      "displayDescription": "Topics discussed in the document",
-      "promptInstruction": "string array of up to 5 most important Topics discussed in the document, ordered by prominence (most prominent first)",
-      "isRequired": true,
+    "places": {
+      "displayName": "Places",
+      "type": "objectArray",
+      "displayDescription": "Other places",
+      "promptInstruction": "Array of all places mentioned in the document but only if NOT the addresses of the sender and recipient, empty array if cannot be identified",
+      "isRequired": false,
       "allowedValues": null,
-      "childFields": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Address",
+          "type": "object",
+          "displayDescription": "Address in Hebrew",
+          "promptInstruction": "Address details in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "streetAddress": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in Hebrew",
+              "promptInstruction": "Street address in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in Hebrew",
+              "promptInstruction": "City in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "stateOrRegion": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in Hebrew",
+              "promptInstruction": "State/Region in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "country": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in Hebrew",
+              "promptInstruction": "Country in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Address",
+          "type": "object",
+          "displayDescription": "Address in English",
+          "promptInstruction": "Address details in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "streetAddress": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in English",
+              "promptInstruction": "Street address in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in English",
+              "promptInstruction": "City in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "stateOrRegion": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in English",
+              "promptInstruction": "State/Region in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "country": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in English",
+              "promptInstruction": "Country in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "organizations": {
+      "displayName": "Organizations",
+      "type": "objectArray",
+      "displayDescription": "Organization names",
+      "promptInstruction": "Array of all organizations mentioned in the document. Empty array if cannot be identified",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "hebrew": {
+          "displayName": "Hebrew Name",
+          "type": "string",
+          "displayDescription": "Organization name in Hebrew",
+          "promptInstruction": "Organization name in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "english": {
+          "displayName": "English Name",
+          "type": "string",
+          "displayDescription": "Organization name in English",
+          "promptInstruction": "Organization name in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
       "maxItems": 5,
       "maxLength": null
     },
@@ -309,24 +764,11 @@
       "maxItems": null,
       "maxLength": null
     },
-    "docClass": {
-      "displayName": "Document Class",
-      "type": "string",
-      "displayDescription": "Class of the document",
-      "promptInstruction": "The most fitting class of the document.",
-      "isRequired": true,
-      "allowedValues": [
-        "Certificate", "Communication Document", "Creative Fiction", "Creative Nonfiction", "EgoDocument", "Ephemera", "Image",
-        "Legal Document", "Report", "Medical Document", "Financial_Document", "Organization Papertrail"],
-      "childFields": null,
-      "maxItems": null,
-      "maxLength": null
-    },
     "docTypes": {
       "displayName": "Document Type",
-      "type": "stringArray",
+      "type": "array",
       "displayDescription": "Types of the document",
-      "promptInstruction": "The most fitting types of the document.",
+      "promptInstruction": "String array of the most fitting types of the document.",
       "isRequired": true,
       "allowedValues": [
         "Letter", "Envelope", "List", "Receipt", "Poem", "Greeting Card", "Note", "Postcard", "Business Card", "Photograph", "Notepad", "Booklet", "Registry Certificate", "Invitation", "Telegram", "Lecture",

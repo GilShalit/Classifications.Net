@@ -1189,79 +1189,82 @@
     };
 
     /// <summary>
-    /// Shared method to render object content, handling bilingual structures.
+    /// Schema-driven method to render object content based on childFields definition.
     /// When isInArray=true, uses inline spans with " / " separator.
     /// When isInArray=false, uses stacked divs.
+    /// 
+    /// RTL Convention: Fields are rendered with RTL direction when their name contains "hebrew"
+    /// (case-insensitive). This naming convention should be followed in schema definitions
+    /// for any Hebrew/RTL text fields.
     /// </summary>
     private RenderFragment RenderObjectContent(JsonElement element, List<SchemaField>? childFields, bool isRtl, bool isInArray) => __builder =>
     {
-        // Check for bilingual structure (hebrew/english nested objects)
-        var hasHebrew = element.TryGetProperty("hebrew", out var hebrewEl);
-        var hasEnglish = element.TryGetProperty("english", out var englishEl);
-        
-        if (hasHebrew || hasEnglish)
+        if (childFields == null || childFields.Count == 0)
         {
-            var hebrewChildFields = childFields?.FirstOrDefault(f => f.Name == "hebrew")?.ChildFields;
-            var englishChildFields = childFields?.FirstOrDefault(f => f.Name == "english")?.ChildFields;
-            var hebrewValue = hasHebrew && hebrewEl.ValueKind == JsonValueKind.Object 
-                ? ExtractDisplayValue(hebrewEl, hebrewChildFields) : null;
-            var englishValue = hasEnglish && englishEl.ValueKind == JsonValueKind.Object 
-                ? ExtractDisplayValue(englishEl, englishChildFields) : null;
-            
-            var hasHebrewValue = !string.IsNullOrEmpty(hebrewValue);
-            var hasEnglishValue = !string.IsNullOrEmpty(englishValue);
-            
-            if (!hasHebrewValue && !hasEnglishValue)
+            // Fallback: display raw JSON if no schema info available
+            var rawValue = element.ToString();
+            if (string.IsNullOrEmpty(rawValue) || rawValue == "{}")
             {
                 <span class="text-muted">Unknown</span>
             }
-            else if (isInArray)
+            else
             {
-                // Inline format for array items: "Hebrew / English"
-                @if (hasHebrewValue)
-                {
-                    <span class="rtl">@hebrewValue</span>
-                }
-                @if (hasHebrewValue && hasEnglishValue)
+                <span>@rawValue</span>
+            }
+            return;
+        }
+        
+        // Extract values for each child field defined in the schema
+        var parts = new List<(string value, bool isRtl)>();
+        
+        foreach (var field in childFields)
+        {
+            if (!element.TryGetProperty(field.Name, out var propValue))
+                continue;
+            
+            // RTL Convention: Apply RTL direction to fields with "hebrew" in their name
+            var fieldIsRtl = field.Name.Contains("hebrew", StringComparison.OrdinalIgnoreCase);
+            
+            string? value = field.Type switch
+            {
+                FieldType.String => propValue.ValueKind == JsonValueKind.String 
+                    ? propValue.GetString() 
+                    : (propValue.ValueKind != JsonValueKind.Null ? propValue.ToString() : null),
+                FieldType.Object => ExtractDisplayValue(propValue, field.ChildFields),
+                _ => propValue.ValueKind != JsonValueKind.Null ? propValue.ToString() : null
+            };
+            
+            if (!string.IsNullOrEmpty(value))
+            {
+                parts.Add((value, fieldIsRtl));
+            }
+        }
+        
+        if (parts.Count == 0)
+        {
+            <span class="text-muted">Unknown</span>
+        }
+        else if (isInArray)
+        {
+            // Inline format for array items: "value1 / value2"
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (i > 0)
                 {
                     <span> / </span>
                 }
-                @if (hasEnglishValue)
-                {
-                    <span>@englishValue</span>
-                }
-            }
-            else
-            {
-                // Stacked format for single objects
-                <div class="p-3 bg-light rounded">
-                    @if (hasHebrewValue)
-                    {
-                        <div class="rtl">@hebrewValue</div>
-                    }
-                    @if (hasEnglishValue)
-                    {
-                        <div>@englishValue</div>
-                    }
-                </div>
+                <span class="@(parts[i].isRtl ? "rtl" : "")">@parts[i].value</span>
             }
         }
         else
         {
-            // Simple object - extract all string values
-            var displayValue = ExtractDisplayValue(element, childFields);
-            if (string.IsNullOrEmpty(displayValue))
-            {
-                <span class="text-muted">Unknown</span>
-            }
-            else if (isInArray)
-            {
-                <span>@displayValue</span>
-            }
-            else
-            {
-                <div class="p-3 bg-light rounded @(isRtl ? "rtl" : "")">@displayValue</div>
-            }
+            // Stacked format for single objects
+            <div class="p-3 bg-light rounded">
+                @foreach (var part in parts)
+                {
+                    <div class="@(part.isRtl ? "rtl" : "")">@part.value</div>
+                }
+            </div>
         }
     };
 
