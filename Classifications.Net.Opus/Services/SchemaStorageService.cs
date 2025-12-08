@@ -146,9 +146,7 @@ public class SchemaStorageService : ISchemaStorageService
                     FieldType.ObjectArray => "objectArray",
                     _ => "string"
                 },
-                ["displayDescription"] = field.DisplayDescription,
                 ["promptInstruction"] = field.PromptInstruction,
-                ["isRequired"] = field.IsRequired,
                 ["allowedValues"] = field.AllowedValues,
                 ["childFields"] = field.ChildFields != null ? ConvertFieldsToDictionary(field.ChildFields) : null,
                 ["maxItems"] = field.MaxItems,
@@ -182,9 +180,7 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = fieldName,
                 DisplayName = fieldObj.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "",
                 Type = fieldObj.TryGetProperty("type", out var t) ? ParseFieldType(t.GetString()) : FieldType.String,
-                DisplayDescription = fieldObj.TryGetProperty("displayDescription", out var dd) ? dd.GetString() ?? "" : "",
                 PromptInstruction = fieldObj.TryGetProperty("promptInstruction", out var pi) ? pi.GetString() ?? "" : "",
-                IsRequired = fieldObj.TryGetProperty("isRequired", out var ir) && ir.GetBoolean(),
                 AllowedValues = fieldObj.TryGetProperty("allowedValues", out var av) && av.ValueKind != JsonValueKind.Null
                     ? av.EnumerateArray().Select(v => v.GetString() ?? "").ToList()
                     : null,
@@ -230,76 +226,60 @@ public class SchemaStorageService : ISchemaStorageService
                     Name = "subjectHeadings",
                     DisplayName = "Subject Headings",
                     Type = FieldType.StringArray,
-                    DisplayDescription = "Library of Congress Subject Headings",
                     PromptInstruction = "string array of up to 3 most important Library of Congress Subject Headings, ordered by prominence (most prominent first)",
-                    MaxItems = 3,
-                    IsRequired = true
+                    MaxItems = 3
                 },
                 new SchemaField
                 {
                     Name = "languages",
                     DisplayName = "Languages",
                     Type = FieldType.StringArray,
-                    DisplayDescription = "Languages used in the document",
                     PromptInstruction = "string array of languages ordered by prominence",
-                    AllowedValues = new List<string> { "English", "French", "Hebrew", "Yiddish", "German", "Other", "Unspecified" },
-                    IsRequired = true
+                    AllowedValues = new List<string> { "English", "French", "Hebrew", "Yiddish", "German", "Other", "Unspecified" }
                 },
                 new SchemaField
                 {
                     Name = "titleHebrew",
                     DisplayName = "Title (Hebrew)",
                     Type = FieldType.String,
-                    DisplayDescription = "Document title in Hebrew",
-                    PromptInstruction = "A concise title in Hebrew containing only essential information",
-                    IsRequired = true
+                    PromptInstruction = "A concise title in Hebrew containing only essential information"
                 },
                 new SchemaField
                 {
                     Name = "summaryHebrew",
                     DisplayName = "Summary (Hebrew)",
                     Type = FieldType.String,
-                    DisplayDescription = "Document summary in Hebrew",
                     PromptInstruction = "A summary in Hebrew, 300 words or less",
-                    MaxLength = 300,
-                    IsRequired = true
+                    MaxLength = 300
                 },
                 new SchemaField
                 {
                     Name = "titleEnglish",
                     DisplayName = "Title (English)",
                     Type = FieldType.String,
-                    DisplayDescription = "Document title in English",
-                    PromptInstruction = "A concise title in English containing only essential information",
-                    IsRequired = true
+                    PromptInstruction = "A concise title in English containing only essential information"
                 },
                 new SchemaField
                 {
                     Name = "summaryEnglish",
                     DisplayName = "Summary (English)",
                     Type = FieldType.String,
-                    DisplayDescription = "Document summary in English",
                     PromptInstruction = "A summary in English, 300 words or less",
-                    MaxLength = 300,
-                    IsRequired = true
+                    MaxLength = 300
                 },
                 new SchemaField
                 {
                     Name = "creationDates",
                     DisplayName = "Creation Dates",
                     Type = FieldType.StringArray,
-                    DisplayDescription = "Dates when the document was created",
-                    PromptInstruction = "Array of dates in YYYY-MM-DD, YYYY-MM, or YYYY format only. Do not fill in missing parts with default values. Order ascending. Empty array if unknown.",
-                    IsRequired = false
+                    PromptInstruction = "Array of dates in YYYY-MM-DD, YYYY-MM, or YYYY format only. Do not fill in missing parts with default values. Order ascending. Empty array if unknown."
                 },
                 new SchemaField
                 {
                     Name = "creationPlace",
                     DisplayName = "Creation Place",
                     Type = FieldType.Object,
-                    DisplayDescription = "Where the document was created",
                     PromptInstruction = "Location where document was created, or null if unknown",
-                    IsRequired = false,
                     ChildFields = new List<SchemaField>
                     {
                         new SchemaField
@@ -307,7 +287,6 @@ public class SchemaStorageService : ISchemaStorageService
                             Name = "hebrew",
                             DisplayName = "Hebrew Address",
                             Type = FieldType.Object,
-                            DisplayDescription = "Address in Hebrew",
                             PromptInstruction = "Address details in Hebrew",
                             ChildFields = GetAddressChildFields("Hebrew")
                         },
@@ -316,7 +295,6 @@ public class SchemaStorageService : ISchemaStorageService
                             Name = "english",
                             DisplayName = "English Address",
                             Type = FieldType.Object,
-                            DisplayDescription = "Address in English",
                             PromptInstruction = "Address details in English",
                             ChildFields = GetAddressChildFields("English")
                         }
@@ -327,9 +305,7 @@ public class SchemaStorageService : ISchemaStorageService
                     Name = "authors",
                     DisplayName = "Authors",
                     Type = FieldType.ObjectArray,
-                    DisplayDescription = "Document authors",
                     PromptInstruction = "Array of authors, empty array if cannot be identified",
-                    IsRequired = false,
                     ChildFields = new List<SchemaField>
                     {
                         new SchemaField
@@ -337,7 +313,6 @@ public class SchemaStorageService : ISchemaStorageService
                             Name = "hebrew",
                             DisplayName = "Hebrew Name",
                             Type = FieldType.Object,
-                            DisplayDescription = "Author name in Hebrew",
                             PromptInstruction = "Author name in Hebrew",
                             ChildFields = GetAuthorNameChildFields("Hebrew")
                         },
@@ -346,7 +321,6 @@ public class SchemaStorageService : ISchemaStorageService
                             Name = "english",
                             DisplayName = "English Name",
                             Type = FieldType.Object,
-                            DisplayDescription = "Author name in English",
                             PromptInstruction = "Author name in English",
                             ChildFields = GetAuthorNameChildFields("English")
                         }
@@ -377,7 +351,6 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = "streetAddress",
                 DisplayName = "Street Address",
                 Type = FieldType.String,
-                DisplayDescription = $"Street address in {language}",
                 PromptInstruction = $"Street address in {language} if known, or null"
             },
             new SchemaField
@@ -385,7 +358,6 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = "city",
                 DisplayName = "City",
                 Type = FieldType.String,
-                DisplayDescription = $"City in {language}",
                 PromptInstruction = $"City in {language} if known, or null"
             },
             new SchemaField
@@ -393,7 +365,6 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = "stateOrRegion",
                 DisplayName = "State/Region",
                 Type = FieldType.String,
-                DisplayDescription = $"State or region in {language}",
                 PromptInstruction = $"State/Region in {language} if known, or null"
             },
             new SchemaField
@@ -401,7 +372,6 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = "country",
                 DisplayName = "Country",
                 Type = FieldType.String,
-                DisplayDescription = $"Country in {language}",
                 PromptInstruction = $"Country in {language} if known, or null"
             }
         };
@@ -416,7 +386,6 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = "surname",
                 DisplayName = "Surname",
                 Type = FieldType.String,
-                DisplayDescription = $"Author surname in {language}",
                 PromptInstruction = $"Author surname in {language}"
             },
             new SchemaField
@@ -424,7 +393,6 @@ public class SchemaStorageService : ISchemaStorageService
                 Name = "givenNames",
                 DisplayName = "Given Names",
                 Type = FieldType.String,
-                DisplayDescription = $"Author given names in {language}",
                 PromptInstruction = $"Author given names in {language}"
             }
         };

@@ -71,22 +71,10 @@ public class SchemaField
     public FieldType Type { get; set; } = FieldType.String;
 
     /// <summary>
-    /// Short UI description for schema editor
-    /// </summary>
-    [JsonPropertyName("displayDescription")]
-    public string DisplayDescription { get; set; } = string.Empty;
-
-    /// <summary>
     /// Full instruction text for AI prompt
     /// </summary>
     [JsonPropertyName("promptInstruction")]
     public string PromptInstruction { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Whether this field is required in the output
-    /// </summary>
-    [JsonPropertyName("isRequired")]
-    public bool IsRequired { get; set; } = false;
 
     /// <summary>
     /// For constrained fields (e.g., languages), list of allowed values
