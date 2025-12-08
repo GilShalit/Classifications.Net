@@ -363,10 +363,14 @@
                         </button>
                     </div>
                     <button class="btn btn-outline-light btn-sm" @onclick="DownloadResultsJson">
-                        Download JSON
+                        JSON
                     </button>
                     <button class="btn btn-outline-light btn-sm" @onclick="DownloadResultsCsv">
-                        Download CSV
+                        CSV
+                    </button>
+                    <button class="btn btn-outline-light btn-sm" @onclick="DownloadErrorsCsv"
+                            disabled="@(errors.Count == 0)">
+                        Errors
                     </button>
                 </div>
             </div>
@@ -939,6 +943,47 @@
         {
             authError = $"Download failed: {ex.Message}";
         }
+    }
+
+    private async Task DownloadErrorsCsv()
+    {
+        try
+        {
+            var csv = GenerateErrorsCsv();
+            var fileName = await GenerateExportFileNameAsync("errors.csv");
+            
+            await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
+        }
+        catch (Exception ex)
+        {
+            authError = $"Download failed: {ex.Message}";
+        }
+    }
+
+    private string GenerateErrorsCsv()
+    {
+        if (errors.Count == 0) return "";
+        
+        var sb = new System.Text.StringBuilder();
+        
+        // Header row
+        var headers = new List<string> { "FileName", "FileUrl", "Error", "OccurredAt" };
+        sb.AppendLine(string.Join(",", headers.Select(h => EscapeCsvField(h))));
+        
+        // Data rows
+        foreach (var error in errors)
+        {
+            var row = new List<string>
+            {
+                EscapeCsvField(error.FileName),
+                EscapeCsvField(GetFileUrl(error.FileId)),
+                EscapeCsvField(error.Error),
+                EscapeCsvField(error.OccurredAt.ToString("yyyy-MM-dd HH:mm:ss"))
+            };
+            sb.AppendLine(string.Join(",", row));
+        }
+        
+        return sb.ToString();
     }
 
     private async Task ImportResults(InputFileChangeEventArgs e)
