@@ -101,6 +101,12 @@
                                min="1" max="100" />
                         <div class="form-text">Files to process</div>
                     </div>
+                    <div class="col-md-12">
+                        <label class="form-label">Specific File Names (Optional)</label>
+                        <textarea class="form-control" @bind="settings.SpecificFileNames" 
+                                  rows="3" placeholder="Enter file names, one per line or comma-separated"></textarea>
+                        <div class="form-text">When specified, only these files from the folder will be analyzed (ignores skip and max settings)</div>
+                    </div>
                 </div>
                 <div class="mt-3">
                     <button class="btn btn-outline-secondary" @onclick="SaveSettings">
@@ -201,7 +207,7 @@
                 }
                 
                 <div class="ms-auto">
-                    <button class="btn btn-accent btn-lg" @onclick="StartAnalysis" 
+                    <button class="btn btn-accent btn-lg" @onclick="() => StartAnalysis()" 
                             disabled="@(!CanStartAnalysis || isProcessing)">
                         @if (isProcessing)
                         {
@@ -310,8 +316,14 @@
     @if (errors.Count > 0)
     {
         <div class="card mb-4 fade-in">
-            <div class="card-header bg-light text-danger">
+            <div class="card-header bg-light text-danger d-flex justify-content-between align-items-center">
                 <strong>Failed Documents (@errors.Count)</strong>
+                @if (!isProcessing)
+                {
+                    <button class="btn btn-warning btn-sm" @onclick="() => StartAnalysis(isRetry: true)">
+                        Retry Failed (@errors.Count)
+                    </button>
+                }
             </div>
             <div class="card-body">
                 @foreach (var error in errors)
@@ -762,34 +774,77 @@
         });
     }
 
-    private async Task StartAnalysis()
+    private async Task StartAnalysis(bool isRetry = false)
     {
         if (!CanStartAnalysis) return;
 
         authError = null;
         isProcessing = true;
-        results.Clear();
-        errors.Clear();
-        fileProgressList.Clear();
-        processedCount = 0;
-        totalFiles = 0;
-        currentFileName = "Fetching file list...";
+        
+        List<DriveFile> files = new();
+        
+        if (isRetry)
+        {
+            // Retry mode: process only previously failed files
+            // Capture the failed files before clearing errors
+            files = errors.Select(e => new DriveFile 
+            { 
+                Id = e.FileId, 
+                Name = e.FileName,
+                Size = "0" // Size unknown for retry, will be skipped in display
+            }).ToList();
+            
+            // Clear errors and progress but preserve results
+            errors.Clear();
+            fileProgressList.Clear();
+            currentFileName = "Retrying failed files...";
+        }
+        else
+        {
+            // Normal mode: clear everything and fetch fresh
+            results.Clear();
+            errors.Clear();
+            fileProgressList.Clear();
+            processedCount = 0;
+            totalFiles = 0;
+            currentFileName = "Fetching file list...";
+        }
+        
         StateHasChanged();
 
         try
         {
-            // Get list of PDF files from Drive
-            var files = await DriveService.ListPdfFilesInFolderAsync(
-                settings.DriveFolderId,
-                AuthService.CurrentToken!.AccessToken,
-                settings.MaxFilesToProcess,
-                settings.SkipFiles);
-
-            totalFiles = files.Count;
-            
-            if (totalFiles == 0)
+            if (!isRetry)
             {
-                authError = "No PDF files found in the specified folder";
+                // Check if specific file names are provided
+                var specificNames = settings.SpecificFileNames?
+                    .Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(name => name.Trim())
+                    .Where(name => !string.IsNullOrEmpty(name))
+                    .ToList();
+
+                if (specificNames?.Count > 0)
+                {
+                    // Fetch specific files by name from the folder
+                    files = await DriveService.GetFilesByNamesInFolderAsync(settings.DriveFolderId, specificNames, AuthService.CurrentToken!.AccessToken);
+                }
+                else
+                {
+                    // Get list of PDF files from Drive folder
+                    files = await DriveService.ListPdfFilesInFolderAsync(
+                        settings.DriveFolderId,
+                        AuthService.CurrentToken!.AccessToken,
+                        settings.MaxFilesToProcess,
+                        settings.SkipFiles);
+                }
+
+                totalFiles = files.Count;
+            }
+            // For retry mode, files is already set and totalFiles stays as original
+            
+            if (files.Count == 0)
+            {
+                authError = isRetry ? "No failed files to retry" : "No PDF files found in the specified folder";
                 isProcessing = false;
                 StateHasChanged();
                 return;

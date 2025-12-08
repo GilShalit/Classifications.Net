@@ -180,6 +180,7 @@ function callGeminiApi(base64Content, mimeType, apiKey, prompt) {
   };
   
   let lastError = null;
+  let errorRetryCounts = {}; // Track retries per error type
   
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -190,6 +191,16 @@ function callGeminiApi(base64Content, mimeType, apiKey, prompt) {
       
       // Check if this is a retryable error
       if (isRetryableError(error) && attempt < MAX_RETRIES) {
+        // Check per-error retry limit (e.g., MAX_TOKENS only gets 1 retry)
+        const errorKey = error.message.substring(0, 50); // Use message prefix as key
+        errorRetryCounts[errorKey] = (errorRetryCounts[errorKey] || 0) + 1;
+        
+        const maxRetriesForError = error.maxRetries || MAX_RETRIES;
+        if (errorRetryCounts[errorKey] >= maxRetriesForError) {
+          console.log(`Max retries (${maxRetriesForError}) reached for error type: ${errorKey}`);
+          throw error;
+        }
+        
         const delayMs = RETRY_DELAY_MS * Math.pow(2, attempt - 1); // Exponential backoff
         console.log(`Attempt ${attempt} failed: ${error.message}. Retrying in ${delayMs}ms...`);
         Utilities.sleep(delayMs);
@@ -244,7 +255,10 @@ function executeGeminiRequest(url, requestBody, attempt) {
   const finishReason = candidate.finishReason;
   
   if (finishReason === 'MAX_TOKENS') {
-    throw new Error('Response truncated: output exceeded maxOutputTokens (32768). Consider simplifying the schema or reducing maxItems limits.');
+    const error = new Error('Response truncated: output exceeded maxOutputTokens (32768). Consider simplifying the schema or reducing maxItems limits.');
+    error.isRetryable = true;
+    error.maxRetries = 1; // Only retry once for token limit errors
+    throw error;
   }
   
   if (finishReason === 'SAFETY') {

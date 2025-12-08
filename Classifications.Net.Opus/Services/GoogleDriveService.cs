@@ -20,6 +20,7 @@ public class DriveFolderInfo
 public interface IGoogleDriveService
 {
     Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null, int skipFiles = 0);
+    Task<List<DriveFile>> GetFilesByNamesInFolderAsync(string folderId, IEnumerable<string> fileNames, string accessToken);
     Task<DriveFolderInfo?> GetFolderInfoAsync(string folderId, string accessToken);
     Task<List<string>> BuildFolderPathAsync(string analysisFolderId, string? rootFolderId, string accessToken);
 }
@@ -138,6 +139,41 @@ public class GoogleDriveService : IGoogleDriveService
 
         // Continue up the tree
         return await BuildPathRecursiveAsync(parentId, rootFolderId, accessToken, pathParts);
+    }
+
+    /// <summary>
+    /// Fetches file metadata for specific file names within a folder
+    /// </summary>
+    public async Task<List<DriveFile>> GetFilesByNamesInFolderAsync(string folderId, IEnumerable<string> fileNames, string accessToken)
+    {
+        var files = new List<DriveFile>();
+        var fields = "files(id,name,mimeType,size,createdTime,modifiedTime)";
+
+        foreach (var fileName in fileNames.Where(name => !string.IsNullOrWhiteSpace(name)))
+        {
+            var trimmedName = fileName.Trim();
+            // Query for specific file name in the folder
+            var query = $"'{folderId}' in parents and name='{trimmedName}' and trashed=false";
+            var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}";
+            
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+            var response = await _httpClient.SendAsync(request);
+            if (response.IsSuccessStatusCode)
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                var result = JsonSerializer.Deserialize<DriveFilesListResponse>(content, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                if (result?.Files != null && result.Files.Count > 0)
+                {
+                    files.Add(result.Files[0]); // Take the first match
+                }
+            }
+        }
+        return files;
     }
 
     public async Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null, int skipFiles = 0)

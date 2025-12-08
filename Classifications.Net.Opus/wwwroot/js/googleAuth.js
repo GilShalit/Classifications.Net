@@ -161,46 +161,62 @@ window.downloadFile = function (fileName, content, contentType) {
 };
 
 /**
- * Call Google Apps Script endpoint
+ * Call Google Apps Script endpoint with automatic retry
  * Google Apps Script requires special handling due to redirects
  * @param {string} scriptUrl - The deployed Apps Script URL
  * @param {object} payload - The request payload
+ * @param {number} maxRetries - Maximum number of retry attempts (default: 3)
  * @returns {Promise<object>} The response data
  */
-window.callAppsScript = async function (scriptUrl, payload) {
-    try {
-        const response = await fetch(scriptUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'text/plain;charset=utf-8',
-            },
-            body: JSON.stringify(payload),
-            redirect: 'follow'
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            return {
-                success: false,
-                error: `HTTP ${response.status}: ${errorText}`
-            };
-        }
-
-        const text = await response.text();
+window.callAppsScript = async function (scriptUrl, payload, maxRetries = 3) {
+    let lastError = null;
+    
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-            return JSON.parse(text);
-        } catch {
-            return {
-                success: false,
-                error: `Invalid JSON response: ${text.substring(0, 200)}`
-            };
+            const response = await fetch(scriptUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'text/plain;charset=utf-8',
+                },
+                body: JSON.stringify(payload),
+                redirect: 'follow'
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                // HTTP errors are not retried (server responded, just with an error)
+                return {
+                    success: false,
+                    error: `HTTP ${response.status}: ${errorText}`
+                };
+            }
+
+            const text = await response.text();
+            try {
+                return JSON.parse(text);
+            } catch {
+                return {
+                    success: false,
+                    error: `Invalid JSON response: ${text.substring(0, 200)}`
+                };
+            }
+        } catch (error) {
+            lastError = error;
+            
+            // Retry on network/fetch errors with exponential backoff
+            if (attempt < maxRetries) {
+                const delayMs = 1000 * Math.pow(2, attempt - 1);
+                console.log(`Fetch attempt ${attempt} failed: ${error.message}. Retrying in ${delayMs}ms...`);
+                await new Promise(resolve => setTimeout(resolve, delayMs));
+                continue;
+            }
         }
-    } catch (error) {
-        return {
-            success: false,
-            error: `Fetch error: ${error.message}`
-        };
     }
+    
+    return {
+        success: false,
+        error: `Fetch error: ${lastError?.message || 'Unknown error'} (after ${maxRetries} attempts)`
+    };
 };
 
 /**

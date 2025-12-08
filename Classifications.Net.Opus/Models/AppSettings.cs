@@ -12,6 +12,11 @@ public class AppSettings
     public string RootFolderId { get; set; } = string.Empty;
     public int MaxFilesToProcess { get; set; } = 5;
     public int SkipFiles { get; set; } = 0;
+    public string SpecificFileNames { get; set; } = string.Empty;
+    
+    // Retry configuration for transient failures
+    public int MaxRetries { get; set; } = 3;
+    public int RetryDelayMs { get; set; } = 1000;
 }
 
 /// <summary>

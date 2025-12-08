@@ -21,6 +21,10 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
 {
     private readonly IJSRuntime _jsRuntime;
     private readonly JsonSerializerOptions _jsonOptions;
+    
+    // Retry configuration
+    private const int MaxRetries = 3;
+    private const int RetryDelayMs = 1000;
 
     public DocumentAnalyzerService(IJSRuntime jsRuntime)
     {
@@ -33,6 +37,65 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
     }
 
     public async Task<(DocumentResult? Result, DocumentError? Error)> AnalyzeDocumentAsync(
+        DriveFile file, 
+        string accessToken, 
+        string geminiApiKey, 
+        string scriptUrl,
+        string prompt)
+    {
+        DocumentError? lastError = null;
+        
+        for (int attempt = 1; attempt <= MaxRetries; attempt++)
+        {
+            var (result, error) = await TryAnalyzeOnceAsync(file, accessToken, geminiApiKey, scriptUrl, prompt);
+            
+            if (result != null)
+            {
+                return (result, null);
+            }
+            
+            lastError = error;
+            
+            // Check if this error is retryable
+            if (error != null && IsRetryableError(error.Error) && attempt < MaxRetries)
+            {
+                var delayMs = RetryDelayMs * (int)Math.Pow(2, attempt - 1);
+                Console.WriteLine($"Attempt {attempt} failed for '{file.Name}': {error.Error}. Retrying in {delayMs}ms...");
+                await Task.Delay(delayMs);
+                continue;
+            }
+            
+            // Non-retryable error or max retries reached
+            break;
+        }
+        
+        return (null, lastError);
+    }
+    
+    /// <summary>
+    /// Determines if an error message indicates a transient/retryable failure
+    /// </summary>
+    private static bool IsRetryableError(string errorMessage)
+    {
+        if (string.IsNullOrEmpty(errorMessage))
+            return false;
+            
+        var retryablePatterns = new[]
+        {
+            "Failed to parse JSON",
+            "Failed to parse Gemini response",
+            "Fetch error",
+            "timed out",
+            "Request timed out",
+            "No analysis text returned",
+            "No response candidates"
+        };
+        
+        return retryablePatterns.Any(pattern => 
+            errorMessage.Contains(pattern, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<(DocumentResult? Result, DocumentError? Error)> TryAnalyzeOnceAsync(
         DriveFile file, 
         string accessToken, 
         string geminiApiKey, 
