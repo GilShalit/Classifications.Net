@@ -9,22 +9,22 @@ namespace Classifications.Net.Opus.Models;
 /// </summary>
 public class DocumentAnalysis
 {
-    [JsonPropertyName("subjectHeadings")]
+    [JsonPropertyName("subjects")]
     public List<string> SubjectHeadings { get; set; } = new();
     
-    [JsonPropertyName("languages")]
+    [JsonPropertyName("langs")]
     public List<string> Languages { get; set; } = new();
     
-    [JsonPropertyName("titleHebrew")]
+    [JsonPropertyName("titleHe")]
     public string TitleHebrew { get; set; } = string.Empty;
     
-    [JsonPropertyName("summaryHebrew")]
+    [JsonPropertyName("sumHe")]
     public string SummaryHebrew { get; set; } = string.Empty;
     
-    [JsonPropertyName("titleEnglish")]
+    [JsonPropertyName("titleEn")]
     public string TitleEnglish { get; set; } = string.Empty;
     
-    [JsonPropertyName("summaryEnglish")]
+    [JsonPropertyName("sumEn")]
     public string SummaryEnglish { get; set; } = string.Empty;
     
     [JsonPropertyName("creationDates")]
@@ -42,10 +42,10 @@ public class DocumentAnalysis
 /// </summary>
 public class CreationPlace
 {
-    [JsonPropertyName("hebrew")]
+    [JsonPropertyName("he")]
     public AddressDetails? Hebrew { get; set; }
     
-    [JsonPropertyName("english")]
+    [JsonPropertyName("en")]
     public AddressDetails? English { get; set; }
     
     public bool IsEmpty => Hebrew?.IsEmpty != false && English?.IsEmpty != false;
@@ -56,16 +56,16 @@ public class CreationPlace
 /// </summary>
 public class AddressDetails
 {
-    [JsonPropertyName("streetAddress")]
+    [JsonPropertyName("street")]
     public string? StreetAddress { get; set; }
     
     [JsonPropertyName("city")]
     public string? City { get; set; }
     
-    [JsonPropertyName("stateOrRegion")]
+    [JsonPropertyName("region")]
     public string? StateOrRegion { get; set; }
     
-    [JsonPropertyName("country")]
+    [JsonPropertyName("ctry")]
     public string? Country { get; set; }
     
     public bool IsEmpty => string.IsNullOrEmpty(StreetAddress) 
@@ -89,10 +89,10 @@ public class AddressDetails
 /// </summary>
 public class Author
 {
-    [JsonPropertyName("hebrew")]
+    [JsonPropertyName("he")]
     public AuthorName? Hebrew { get; set; }
     
-    [JsonPropertyName("english")]
+    [JsonPropertyName("en")]
     public AuthorName? English { get; set; }
 }
 
@@ -101,10 +101,10 @@ public class Author
 /// </summary>
 public class AuthorName
 {
-    [JsonPropertyName("surname")]
+    [JsonPropertyName("last")]
     public string? Surname { get; set; }
     
-    [JsonPropertyName("givenNames")]
+    [JsonPropertyName("given")]
     public string? GivenNames { get; set; }
     
     public string FullName => $"{GivenNames} {Surname}".Trim();

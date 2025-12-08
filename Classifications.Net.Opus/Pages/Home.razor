@@ -416,8 +416,8 @@
                                 </div>
                                 @if (result.Analysis != null)
                                 {
-                                    var hebrewTitle = result.Analysis.GetRawField("titleHebrew");
-                                    var englishTitle = result.Analysis.GetRawField("titleEnglish");
+                                    var hebrewTitle = result.Analysis.GetRawField("titleHe");
+                                    var englishTitle = result.Analysis.GetRawField("titleEn");
                                     var hebrewTitleStr = hebrewTitle.HasValue && hebrewTitle.Value.ValueKind == JsonValueKind.String 
                                         ? hebrewTitle.Value.GetString() : null;
                                     var englishTitleStr = englishTitle.HasValue && englishTitle.Value.ValueKind == JsonValueKind.String 
@@ -1301,8 +1301,9 @@
             _ => "col-md-4"
         };
         
-        // Check if field should be RTL (Hebrew)
-        var isRtl = field.Name.Contains("hebrew", StringComparison.OrdinalIgnoreCase) ||
+        // Check if field should be RTL (Hebrew) - matches "he" exact or names ending in "He" or DisplayName containing "Hebrew"
+        var isRtl = field.Name == "he" || 
+                    field.Name.EndsWith("He", StringComparison.OrdinalIgnoreCase) ||
                     field.DisplayName.Contains("Hebrew", StringComparison.OrdinalIgnoreCase);
 
         <div class="@colClass border border-light-subtle rounded p-2">
@@ -1433,9 +1434,9 @@
     /// When isInArray=true, uses inline spans with " / " separator.
     /// When isInArray=false, uses stacked divs.
     /// 
-    /// RTL Convention: Fields are rendered with RTL direction when their name contains "hebrew"
-    /// (case-insensitive). This naming convention should be followed in schema definitions
-    /// for any Hebrew/RTL text fields.
+    /// RTL Convention: Fields are rendered with RTL direction when their name is "he" (exact),
+    /// ends with "He" (e.g., titleHe, sumHe), or their DisplayName contains "Hebrew".
+    /// This naming convention should be followed in schema definitions for any Hebrew/RTL text fields.
     /// </summary>
     private RenderFragment RenderObjectContent(JsonElement element, List<SchemaField>? childFields, bool isRtl, bool isInArray) => __builder =>
     {
@@ -1462,8 +1463,8 @@
             if (!element.TryGetProperty(field.Name, out var propValue))
                 continue;
             
-            // RTL Convention: Apply RTL direction to fields with "hebrew" in their name
-            var fieldIsRtl = field.Name.Contains("hebrew", StringComparison.OrdinalIgnoreCase);
+            // RTL Convention: Apply RTL direction to fields named "he" or ending with "He"
+            var fieldIsRtl = field.Name == "he" || field.Name.EndsWith("He", StringComparison.OrdinalIgnoreCase);
             
             string? value = field.Type switch
             {
