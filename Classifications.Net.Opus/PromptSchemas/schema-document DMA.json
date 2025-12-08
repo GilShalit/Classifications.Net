@@ -873,7 +873,7 @@
       "displayName": "Languages",
       "type": "array",
       "displayDescription": "Languages used in the document",
-      "promptInstruction": "String array of languages used in the document ordered by prominence. If the language is not specified or not applicable (e.g., for visual elements with no text), respond with 'Unspecified' or 'Irrelevant' as appropriate.",
+      "promptInstruction": "String array of languages used in the document ordered by prominence. If the language is not specified or not applicable (e.g., for visual elements with no text), empty array if cannot be identified.",
       "isRequired": true,
       "allowedValues": [
         "English",
@@ -932,6 +932,7 @@
     "For languages, only use values from this list: English, French, Hebrew, Yiddish, German, Other, Unspecified.",
     "For dates, use ONLY these formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not guess or fill in unknown parts.",
     "Order multiple items by prominence (most prominent/important first) unless otherwise specified.",
+    "For all array fields (subjects, topics, langs, types, etc.), always return a JSON array, even if empty [] or containing a single value ['value']. Never return a plain string for these fields.",
     "Ensure the JSON is valid and properly escaped."
   ],
   "createdAt": "2025-12-03T11:45:13.254Z",
