@@ -27,8 +27,9 @@
  * - https://www.googleapis.com/auth/script.external_request
  */
 
-// Gemini API endpoint - using gemini-2.5-flash (latest, fast and capable)
-const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+// Gemini API endpoint defaults to gemini-2.5-flash but can be overridden via the geminiModel request parameter
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /**
  * Handles POST requests from the Blazor application
@@ -39,7 +40,8 @@ function doPost(e) {
   try {
     // Parse the incoming request
     const requestData = JSON.parse(e.postData.contents);
-    const { fileId, accessToken, geminiApiKey, prompt } = requestData;
+    const { fileId, accessToken, geminiApiKey, prompt, geminiModel } = requestData;
+    const modelName = geminiModel || DEFAULT_GEMINI_MODEL;
     
     // Validate required parameters
     if (!fileId || !geminiApiKey || !prompt) {
@@ -86,7 +88,7 @@ function doPost(e) {
     const mimeType = fileBlob.getContentType() || 'application/pdf';
     
     // Call Gemini API and get raw text response
-    const rawText = callGeminiApi(base64Content, mimeType, geminiApiKey, prompt);
+    const rawText = callGeminiApi(base64Content, mimeType, geminiApiKey, prompt, modelName);
     
     // Return raw text - client will parse it (better error handling)
     return createJsonResponse({
@@ -111,7 +113,7 @@ function doGet(e) {
   return createJsonResponse({
     success: true,
     message: 'Document Analyzer API is running. Use POST to analyze documents.',
-    version: '1.2.0'
+    version: '1.3.0'
   });
 }
 
@@ -149,10 +151,11 @@ const RETRY_DELAY_MS = 1000; // Initial delay, will be multiplied for exponentia
  * @param {string} mimeType - The file's MIME type
  * @param {string} apiKey - Gemini API key
  * @param {string} prompt - The analysis prompt to send to Gemini
+ * @param {string} modelName - The Gemini model to use (e.g., gemini-2.5-flash)
  * @returns {string} Raw text response from Gemini (JSON parsing done on client)
  */
-function callGeminiApi(base64Content, mimeType, apiKey, prompt) {
-  const url = `${GEMINI_API_URL}?key=${apiKey}`;
+function callGeminiApi(base64Content, mimeType, apiKey, prompt, modelName) {
+  const url = `${GEMINI_API_BASE}/${modelName}:generateContent?key=${apiKey}`;
   
   const requestBody = {
     contents: [

@@ -13,6 +13,7 @@ public interface IDocumentAnalyzerService
         DriveFile file, 
         string accessToken, 
         string geminiApiKey, 
+        string geminiModel, 
         string scriptUrl,
         string prompt);
 }
@@ -40,6 +41,7 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
         DriveFile file, 
         string accessToken, 
         string geminiApiKey, 
+        string geminiModel, 
         string scriptUrl,
         string prompt)
     {
@@ -47,7 +49,7 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
         
         for (int attempt = 1; attempt <= MaxRetries; attempt++)
         {
-            var (result, error) = await TryAnalyzeOnceAsync(file, accessToken, geminiApiKey, scriptUrl, prompt);
+            var (result, error) = await TryAnalyzeOnceAsync(file, accessToken, geminiApiKey, geminiModel, scriptUrl, prompt);
             
             if (result != null)
             {
@@ -99,6 +101,7 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
         DriveFile file, 
         string accessToken, 
         string geminiApiKey, 
+        string geminiModel, 
         string scriptUrl,
         string prompt)
     {
@@ -110,6 +113,7 @@ public class DocumentAnalyzerService : IDocumentAnalyzerService
                 fileId = file.Id,
                 accessToken = accessToken,
                 geminiApiKey = geminiApiKey,
+                geminiModel = geminiModel,
                 prompt = prompt
             };
 

@@ -52,6 +52,12 @@
                                placeholder="Your Gemini API Key" />
                         <div class="form-text">From Google AI Studio</div>
                     </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Gemini Model</label>
+                        <input type="text" class="form-control" @bind="settings.GeminiModel"
+                               placeholder="gemini-2.5-flash" />
+                        <div class="form-text">Model name (e.g., gemini-2.5-flash, gemini-3-pro-preview)</div>
+                    </div>
                     <div class="col-md-12">
                         <div class="d-flex align-items-center gap-2">
                             <label class="form-label mb-0">Google Apps Script URL</label>
@@ -871,6 +877,7 @@
                     file,
                     AuthService.CurrentToken!.AccessToken,
                     settings.GeminiApiKey,
+                    settings.GeminiModel,
                     settings.GoogleAppsScriptUrl,
                     prompt);
 
@@ -989,7 +996,7 @@
     {
         try
         {
-            var csv = GenerateCsv();
+            var csv = AddUtf8Bom(GenerateCsv());
             var fileName = await GenerateExportFileNameAsync("csv");
             
             await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
@@ -1004,7 +1011,7 @@
     {
         try
         {
-            var csv = GenerateErrorsCsv();
+            var csv = AddUtf8Bom(GenerateErrorsCsv());
             var fileName = await GenerateExportFileNameAsync("errors.csv");
             
             await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
@@ -1115,6 +1122,9 @@
     }
 
     private static string GetFileUrl(string fileId) => $"https://drive.google.com/file/d/{fileId}/view";
+
+    // Prefix UTF-8 BOM so Excel opens CSV as Unicode
+    private static string AddUtf8Bom(string csv) => "\uFEFF" + (csv ?? string.Empty);
 
     private string GenerateCsv()
     {

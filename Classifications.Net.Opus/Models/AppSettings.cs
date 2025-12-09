@@ -7,6 +7,7 @@ public class AppSettings
 {
     public string GoogleClientId { get; set; } = string.Empty;
     public string GeminiApiKey { get; set; } = string.Empty;
+    public string GeminiModel { get; set; } = "gemini-2.5-flash";
     public string GoogleAppsScriptUrl { get; set; } = string.Empty;
     public string DriveFolderId { get; set; } = string.Empty;
     public string RootFolderId { get; set; } = string.Empty;
