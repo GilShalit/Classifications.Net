@@ -3,11 +3,12 @@
   "WorkspaceRootPath": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\classifications.net.opus.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
-      "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\classifications.net.opus.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+      "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\wwwroot\\index.html||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\wwwroot\\index.html||{40D31677-CBC0-4297-A9EF-89D907823A98}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\gilsh\\AppData\\Local\\Temp\\.vsdbgsrc\\184152ea24a4779dfd323e260a6356b1918d67335add4fbd11756f1924dec620\\ListenOptionsHttpsExtensions.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+      "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\classifications.net.opus.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\classifications.net.opus.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
     },
     {
       "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\pages\\home.razor.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
@@ -18,12 +19,8 @@
       "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\pages\\home.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\properties\\launchsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
-      "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\properties\\launchsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\wwwroot\\appsettings.development.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
-      "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\wwwroot\\appsettings.development.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+      "AbsoluteMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|c:\\users\\gilsh\\source\\repos\\classifications.net\\classifications.net.opus\\app.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{BEC2BD3A-59A0-E4AD-F9F3-52EA43CBCB27}|Classifications.Net.Opus\\Classifications.Net.Opus.csproj|solutionrelative:classifications.net.opus\\app.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}"
     }
   ],
   "DocumentGroupContainers": [
@@ -33,7 +30,7 @@
       "DocumentGroups": [
         {
           "DockedWidth": 312,
-          "SelectedChildIndex": 11,
+          "SelectedChildIndex": 6,
           "Children": [
             {
               "$type": "Bookmark",
@@ -61,39 +58,29 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 5,
-              "Title": "appsettings.Development.json",
-              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\wwwroot\\appsettings.Development.json",
-              "RelativeDocumentMoniker": "Classifications.Net.Opus\\wwwroot\\appsettings.Development.json",
-              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\wwwroot\\appsettings.Development.json",
-              "RelativeToolTip": "Classifications.Net.Opus\\wwwroot\\appsettings.Development.json",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
-              "WhenOpened": "2025-12-09T19:17:45.838Z"
+              "DocumentIndex": 0,
+              "Title": "index.html",
+              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\wwwroot\\index.html",
+              "RelativeDocumentMoniker": "Classifications.Net.Opus\\wwwroot\\index.html",
+              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\wwwroot\\index.html",
+              "RelativeToolTip": "Classifications.Net.Opus\\wwwroot\\index.html",
+              "ViewState": "AgIAAAoAAAAAAAAAAAAowAwAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001512|",
+              "WhenOpened": "2025-12-09T19:41:47.33Z",
+              "EditorCaption": ""
             },
             {
               "$type": "Document",
               "DocumentIndex": 4,
-              "Title": "launchSettings.json",
-              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Properties\\launchSettings.json",
-              "RelativeDocumentMoniker": "Classifications.Net.Opus\\Properties\\launchSettings.json",
-              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Properties\\launchSettings.json",
-              "RelativeToolTip": "Classifications.Net.Opus\\Properties\\launchSettings.json",
-              "ViewState": "AgIAABcAAAAAAAAAAABZwAAAAAAAAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
-              "WhenOpened": "2025-12-09T19:04:39.861Z"
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 1,
-              "Title": "ListenOptionsHttpsExtensions.cs",
-              "DocumentMoniker": "C:\\Users\\gilsh\\AppData\\Local\\Temp\\.vsdbgsrc\\184152ea24a4779dfd323e260a6356b1918d67335add4fbd11756f1924dec620\\ListenOptionsHttpsExtensions.cs",
-              "RelativeDocumentMoniker": "..\\..\\..\\AppData\\Local\\Temp\\.vsdbgsrc\\184152ea24a4779dfd323e260a6356b1918d67335add4fbd11756f1924dec620\\ListenOptionsHttpsExtensions.cs",
-              "ToolTip": "C:\\Users\\gilsh\\AppData\\Local\\Temp\\.vsdbgsrc\\184152ea24a4779dfd323e260a6356b1918d67335add4fbd11756f1924dec620\\ListenOptionsHttpsExtensions.cs",
-              "RelativeToolTip": "..\\..\\..\\AppData\\Local\\Temp\\.vsdbgsrc\\184152ea24a4779dfd323e260a6356b1918d67335add4fbd11756f1924dec620\\ListenOptionsHttpsExtensions.cs",
-              "ViewState": "AgIAAF4AAAAAAAAAAAAywF8AAAADAAAAAQAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2025-12-09T17:59:15.483Z"
+              "Title": "App.razor",
+              "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\App.razor",
+              "RelativeDocumentMoniker": "Classifications.Net.Opus\\App.razor",
+              "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\App.razor",
+              "RelativeToolTip": "Classifications.Net.Opus\\App.razor",
+              "ViewState": "AgIAAAsAAAAAAAAAAABEwAEAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000759|",
+              "WhenOpened": "2025-12-09T19:39:49.695Z",
+              "EditorCaption": ""
             },
             {
               "$type": "Document",
@@ -121,13 +108,13 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 0,
+              "DocumentIndex": 1,
               "Title": "Classifications.Net.Opus.csproj",
               "DocumentMoniker": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Classifications.Net.Opus.csproj",
               "RelativeDocumentMoniker": "Classifications.Net.Opus\\Classifications.Net.Opus.csproj",
               "ToolTip": "C:\\Users\\gilsh\\source\\repos\\Classifications.Net\\Classifications.Net.Opus\\Classifications.Net.Opus.csproj",
               "RelativeToolTip": "Classifications.Net.Opus\\Classifications.Net.Opus.csproj",
-              "ViewState": "AgIAAAoAAAAAAAAAAAAWwBgAAAAAAAAAAAAAAA==",
+              "ViewState": "AgIAAAwAAAAAAAAAAAAowA4AAAACAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
               "WhenOpened": "2025-12-09T17:04:23.548Z",
               "EditorCaption": ""
