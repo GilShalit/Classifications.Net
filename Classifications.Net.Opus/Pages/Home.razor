@@ -122,7 +122,7 @@
         <div class="card-header d-flex justify-content-between align-items-center collapse-header"
              @onclick="ToggleSchemaSettings"
              aria-expanded="@schemaExpanded">
-            <span>Analysis Schema (@(currentSchema?.Name ?? "Default"))</span>
+            <span>Analysis Schema (@(currentSchema?.Name ?? "Not loaded"))</span>
             <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="6,9 12,15 18,9"></polyline>
             </svg>
@@ -132,7 +132,7 @@
             <div class="card-body">
                 <div class="mb-3">
                     <div class="d-flex gap-2 flex-wrap align-items-center">
-                        <span class="text-muted">Schema: <strong>@(currentSchema?.Name ?? "Default")</strong></span>
+                        <span class="text-muted">Schema: <strong>@(currentSchema?.Name ?? "Not loaded")</strong></span>
                         <span class="text-muted">|</span>
                         <span class="text-muted">@(currentSchema?.Fields.Count ?? 0) fields</span>
                         <span class="text-muted">|</span>
@@ -140,16 +140,13 @@
                     </div>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
-                    <button class="btn btn-outline-secondary btn-sm" @onclick="ExportSchema">
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="ExportSchema" disabled="@(currentSchema == null)">
                         Export Schema
                     </button>
                     <label class="btn btn-outline-secondary btn-sm mb-0">
                         Import Schema
                         <InputFile OnChange="ImportSchema" accept=".json" style="display: none;" />
                     </label>
-                    <button class="btn btn-outline-secondary btn-sm" @onclick="ResetToDefaultSchema">
-                        Reset to Default
-                    </button>
                 </div>
                 @if (!string.IsNullOrEmpty(schemaMessage))
                 {

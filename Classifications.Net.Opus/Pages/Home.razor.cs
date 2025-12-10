@@ -65,8 +65,12 @@ public partial class Home : IDisposable
         AuthService.IsAuthenticated &&
         !string.IsNullOrEmpty(settings.GoogleAppsScriptUrl) &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
-        !string.IsNullOrEmpty(settings.DriveFolderId);
+        !string.IsNullOrEmpty(settings.DriveFolderId) &&
+        currentSchema != null;
 
+    // Note: OnInitializedAsync is not called when the component is reused in the same session,
+    // e.g., when navigating back to this page. Manual initialization logic should be placed in
+    // a separate method and called from OnParametersSetAsync or similar lifecycle method
     protected override async Task OnInitializedAsync()
     {
         AuthService.OnAuthStateChanged += OnAuthStateChanged;
@@ -82,12 +86,13 @@ public partial class Home : IDisposable
             _ = CheckApiVersion();
         }
 
-        // Load schema from localStorage or use default
+        // Load schema from localStorage only
         currentSchema = await SchemaStorage.LoadSchemaAsync();
         if (currentSchema == null)
         {
-            currentSchema = SchemaStorage.GetDefaultSchema();
-            await SchemaStorage.SaveSchemaAsync(currentSchema);
+            schemaExpanded = true;
+            schemaMessage = "No schema found. Import a schema to begin.";
+            schemaMessageIsError = true;
         }
 
         // Initialize Google Auth if client ID exists
@@ -269,6 +274,7 @@ public partial class Home : IDisposable
 
             currentSchema = importedSchema;
             await SchemaStorage.SaveSchemaAsync(currentSchema);
+            schemaExpanded = false;
             
             schemaMessage = $"Schema '{currentSchema.Name}' imported successfully!";
             schemaMessageIsError = false;
@@ -280,24 +286,6 @@ public partial class Home : IDisposable
             schemaMessageIsError = true;
             ClearSchemaMessageAfterDelay();
         }
-    }
-
-    private async Task ResetToDefaultSchema()
-    {
-        try
-        {
-            currentSchema = SchemaStorage.GetDefaultSchema();
-            await SchemaStorage.SaveSchemaAsync(currentSchema);
-            
-            schemaMessage = "Schema reset to default!";
-            schemaMessageIsError = false;
-        }
-        catch (Exception ex)
-        {
-            schemaMessage = $"Failed to reset schema: {ex.Message}";
-            schemaMessageIsError = true;
-        }
-        ClearSchemaMessageAfterDelay();
     }
 
     private void ClearSchemaMessageAfterDelay()
