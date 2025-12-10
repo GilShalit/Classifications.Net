@@ -784,6 +784,28 @@ public partial class Home : IDisposable
         return $"0:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
     }
 
+    private string GetEstimatedCompletion()
+    {
+        var completedCount = processedCount + errors.Count;
+        if (completedCount == 0 || totalFiles == 0 || elapsedTime.TotalSeconds < 1)
+        {
+            return "--:--";
+        }
+        
+        var percentComplete = (double)completedCount / totalFiles;
+        if (percentComplete >= 1.0)
+        {
+            return "Done";
+        }
+        
+        // Estimate total time based on current progress
+        var estimatedTotalSeconds = elapsedTime.TotalSeconds / percentComplete;
+        var remainingSeconds = estimatedTotalSeconds - elapsedTime.TotalSeconds;
+        var estimatedCompletionTime = DateTime.Now.AddSeconds(remainingSeconds);
+        
+        return estimatedCompletionTime.ToString("HH:mm");
+    }
+
     public void Dispose()
     {
         AuthService.OnAuthStateChanged -= OnAuthStateChanged;
