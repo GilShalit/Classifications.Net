@@ -30,7 +30,8 @@ window.googleAuth = {
             client_id: clientId,
             scope: 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email',
             callback: (response) => this.handleTokenResponse(response),
-            error_callback: (error) => this.handleError(error)
+            error_callback: (error) => this.handleError(error),
+            ux_mode: 'popup'  // Use popup mode for better compatibility with custom domains
         });
 
         console.log('Google Auth initialized successfully');
@@ -52,7 +53,8 @@ window.googleAuth = {
             this.pendingReject = reject;
 
             // Request access token - this will show Google's consent popup
-            this.tokenClient.requestAccessToken({ prompt: '' });
+            // Remove prompt parameter or use 'consent' to force account selection
+            this.tokenClient.requestAccessToken({ prompt: 'consent' });
         });
     },
 
