@@ -413,29 +413,44 @@
                                         <span class="badge-status badge-success ms-2">Analyzed</span>
                                     }
                                 </div>
-                                @if (result.Analysis != null)
+                                @if (result.Analysis != null && currentSchema != null)
                                 {
-                                    var hebrewTitle = result.Analysis.GetRawField("titleHe");
-                                    var englishTitle = result.Analysis.GetRawField("titleEn");
-                                    var hebrewTitleStr = hebrewTitle.HasValue && hebrewTitle.Value.ValueKind == JsonValueKind.String 
-                                        ? hebrewTitle.Value.GetString() : null;
-                                    var englishTitleStr = englishTitle.HasValue && englishTitle.Value.ValueKind == JsonValueKind.String 
-                                        ? englishTitle.Value.GetString() : null;
+                                    @* Find title fields dynamically from schema - look for fields with "title" in name *@
+                                    var titleFields = currentSchema.Fields
+                                        .Where(f => f.Name.Contains("title", StringComparison.OrdinalIgnoreCase))
+                                        .Select(f => new { 
+                                            Field = f, 
+                                            Value = result.Analysis.GetRawField(f.Name),
+                                            IsRtl = f.Name.EndsWith("He", StringComparison.OrdinalIgnoreCase) || 
+                                                    f.DisplayName.Contains("Hebrew", StringComparison.OrdinalIgnoreCase)
+                                        })
+                                        .Where(x => x.Value.HasValue && x.Value.Value.ValueKind == JsonValueKind.String)
+                                        .Select(x => new { 
+                                            x.Field, 
+                                            Text = x.Value!.Value.GetString(), 
+                                            x.IsRtl 
+                                        })
+                                        .Where(x => !string.IsNullOrEmpty(x.Text))
+                                        .ToList();
                                     
-                                    if (!string.IsNullOrEmpty(hebrewTitleStr) || !string.IsNullOrEmpty(englishTitleStr))
+                                    if (titleFields.Any())
                                     {
                                         <div class="result-titles ms-auto me-3" style="font-size: 0.85em; color: var(--text-secondary, #666); text-align: right;">
-                                            @if (!string.IsNullOrEmpty(englishTitleStr))
+                                            @for (int i = 0; i < titleFields.Count; i++)
                                             {
-                                                <span class="title-english">@englishTitleStr</span>
-                                            }
-                                            @if (!string.IsNullOrEmpty(hebrewTitleStr) && !string.IsNullOrEmpty(englishTitleStr))
-                                            {
-                                                <span class="mx-2">|</span>
-                                            }
-                                            @if (!string.IsNullOrEmpty(hebrewTitleStr))
-                                            {
-                                                <span class="title-hebrew rtl" dir="rtl">@hebrewTitleStr</span>
+                                                if (i > 0)
+                                                {
+                                                    <span class="mx-2">|</span>
+                                                }
+                                                var titleField = titleFields[i];
+                                                if (titleField.IsRtl)
+                                                {
+                                                    <span class="title-hebrew rtl" dir="rtl">@titleField.Text</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="title-english">@titleField.Text</span>
+                                                }
                                             }
                                         </div>
                                     }
@@ -482,12 +497,32 @@
 </div>
 
 @code {
+    // Helper methods to categorize fields based on their names (pattern-based, not hardcoded)
+    private static bool IsTitleField(SchemaField field) =>
+        field.Name.Contains("title", StringComparison.OrdinalIgnoreCase);
+    
+    private static bool IsSummaryField(SchemaField field) =>
+        field.Name.Contains("summary", StringComparison.OrdinalIgnoreCase) ||
+        (field.Name.Contains("sum", StringComparison.OrdinalIgnoreCase) && !IsTitleField(field));
+
     private RenderFragment RenderAnalysisDetails(DocumentResult result) => __builder =>
     {
         if (currentSchema == null || result.Analysis == null) return;
         
+        // Separate fields into categories for ordered rendering
+        var titleFields = currentSchema.Fields.Where(IsTitleField).ToList();
+        var summaryFields = currentSchema.Fields.Where(IsSummaryField).ToList();
+        var otherFields = currentSchema.Fields.Where(f => !IsTitleField(f) && !IsSummaryField(f)).ToList();
+        
         <div class="row g-4">
-            @foreach (var field in currentSchema.Fields)
+            @* First: Render summary fields (full width) *@
+            @foreach (var field in summaryFields)
+            {
+                @RenderField(field, result.Analysis)
+            }
+            
+            @* Second: Render all other fields (excluding title - shown in header) *@
+            @foreach (var field in otherFields)
             {
                 @RenderField(field, result.Analysis)
             }
@@ -518,24 +553,16 @@
 
     private RenderFragment RenderField(SchemaField field, DynamicAnalysis analysis) => __builder =>
     {
-        var rawValue = analysis.GetRawField(field.Name);
-        if (rawValue == null) return;
-        
         // Skip title fields - they're already displayed in the result item header
-        if (field.Name.Contains("title", StringComparison.OrdinalIgnoreCase))
+        if (IsTitleField(field))
             return;
+
+        var rawValue = analysis.GetRawField(field.Name);
         
-        // Column width layout rules (based on field name pattern matching, case-insensitive):
-        //   - Fields with "summary" in name → full width (col-12)
-        //   - Fields with "heading" or "topic" in name → two columns (col-md-6)
-        //   - All other fields (including any new fields added to schema) → three columns (col-md-4)
-        var colClass = field.Type switch
-        {
-            FieldType.String when field.Name.Contains("summary", StringComparison.OrdinalIgnoreCase) => "col-12",
-            FieldType.StringArray when field.Name.Contains("heading", StringComparison.OrdinalIgnoreCase) => "col-md-6",
-            FieldType.StringArray when field.Name.Contains("topic", StringComparison.OrdinalIgnoreCase) => "col-md-6",
-            _ => "col-md-4"
-        };
+        // Column width layout rules:
+        //   - Summary fields → full width (col-12)
+        //   - All other fields → three columns (col-md-4)
+        var colClass = IsSummaryField(field) ? "col-12" : "col-md-4";
         
         // Check if field should be RTL (Hebrew) - matches "he" exact or names ending in "He" or DisplayName containing "Hebrew"
         var isRtl = field.Name == "he" || 
@@ -544,23 +571,30 @@
 
         <div class="@colClass border border-light-subtle rounded p-2">
             <h6 class="text-muted mb-2">@field.DisplayName</h6>
-            @switch (field.Type)
+            @if (rawValue == null)
             {
-                case FieldType.String:
-                    @RenderStringField(rawValue.Value, isRtl)
-                    break;
-                    
-                case FieldType.StringArray:
-                    @RenderStringArrayField(rawValue.Value)
-                    break;
-                    
-                case FieldType.Object:
-                    @RenderObjectField(rawValue.Value, field.ChildFields, isRtl)
-                    break;
-                    
-                case FieldType.ObjectArray:
-                    @RenderObjectArrayField(rawValue.Value, field.ChildFields)
-                    break;
+                <span class="text-muted">No data</span>
+            }
+            else
+            {
+                @switch (field.Type)
+                {
+                    case FieldType.String:
+                        @RenderStringField(rawValue.Value, isRtl)
+                        break;
+                        
+                    case FieldType.StringArray:
+                        @RenderStringArrayField(rawValue.Value)
+                        break;
+                        
+                    case FieldType.Object:
+                        @RenderObjectField(rawValue.Value, field.ChildFields, isRtl)
+                        break;
+                        
+                    case FieldType.ObjectArray:
+                        @RenderObjectArrayField(rawValue.Value, field.ChildFields)
+                        break;
+                }
             }
         </div>
     };
