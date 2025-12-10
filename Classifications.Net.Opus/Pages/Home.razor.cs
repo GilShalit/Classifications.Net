@@ -58,6 +58,8 @@ public partial class Home : IDisposable
     private string? currentFileName;
     private string? authError;
     private DateTime? currentFileStartTime;
+    private DateTime? runStartTime;
+    private TimeSpan elapsedTime = TimeSpan.Zero;
 
     private record FileProgress(string FileName, TimeSpan? Duration, bool IsSuccess, bool IsProcessing = false);
 
@@ -303,6 +305,8 @@ public partial class Home : IDisposable
 
         authError = null;
         isProcessing = true;
+        runStartTime = DateTime.UtcNow;
+        elapsedTime = TimeSpan.Zero;
         
         List<DriveFile> files = new();
         
@@ -380,6 +384,8 @@ public partial class Home : IDisposable
                 ? PromptGenerator.GeneratePrompt(currentSchema) 
                 : throw new InvalidOperationException("No analysis schema loaded");
 
+            runStartTime = DateTime.UtcNow;
+
             // Process each file
             foreach (var file in files)
             {
@@ -399,6 +405,9 @@ public partial class Home : IDisposable
                     prompt);
 
                 var duration = DateTime.UtcNow - currentFileStartTime.Value;
+                
+                // Update elapsed time since run started
+                elapsedTime = DateTime.UtcNow - runStartTime!.Value;
                 
                 // Update the file progress entry
                 var index = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
@@ -764,6 +773,15 @@ public partial class Home : IDisposable
             return $"{duration.Minutes}m {duration.Seconds}s";
         }
         return $"{(int)Math.Round(duration.TotalSeconds)}s";
+    }
+
+    private static string FormatElapsedTime(TimeSpan elapsed)
+    {
+        if (elapsed.TotalHours >= 1)
+        {
+            return $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
+        }
+        return $"0:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
     }
 
     public void Dispose()

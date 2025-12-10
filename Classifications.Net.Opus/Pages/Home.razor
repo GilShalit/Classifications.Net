@@ -232,13 +232,19 @@
                     <div class="stat-label">Total Files</div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <div class="stat-card success">
                     <div class="stat-value">@processedCount</div>
                     <div class="stat-label">Processed</div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
+                <div class="stat-card">
+                    <div class="stat-value">@FormatElapsedTime(elapsedTime)</div>
+                    <div class="stat-label">Elapsed</div>
+                </div>
+            </div>
+            <div class="col-md-2">
                 <div class="stat-card error">
                     <div class="stat-value">@errors.Count</div>
                     <div class="stat-label">Failed</div>
