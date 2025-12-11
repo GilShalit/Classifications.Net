@@ -410,10 +410,17 @@
                                     </a>
                                     @if (result.Analysis != null)
                                     {
-                                        <span class="badge-status badge-success ms-2">Analyzed</span>
+                                        @if (result.Analysis.IsArchivePageOnly)
+                                        {
+                                            <span class="badge-status badge-warning ms-2">Archive Page</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-status badge-success ms-2">Analyzed</span>
+                                        }
                                     }
                                 </div>
-                                @if (result.Analysis != null && currentSchema != null)
+                                @if (result.Analysis != null && currentSchema != null && !result.Analysis.IsArchivePageOnly)
                                 {
                                     @* Find title fields dynamically from schema - look for fields with "title" in name *@
                                     var titleFields = currentSchema.Fields
@@ -463,7 +470,20 @@
                             @if (expandedResults.Contains(result.FileId) && result.Analysis != null)
                             {
                                 <div class="result-item-body">
-                                    @RenderAnalysisDetails(result)
+                                    @if (result.Analysis.IsArchivePageOnly)
+                                    {
+                                        <div class="alert alert-info mb-3">
+                                            <strong>Single Page Document</strong> — Classified as Archive Page (no further analysis performed)
+                                        </div>
+                                        <div class="d-flex gap-4 text-muted small">
+                                            <span><strong>File Size:</strong> @result.FileSizeMB.ToString("F1") MB</span>
+                                            <span><strong>Analysis Time:</strong> @result.AnalysisDurationSeconds seconds</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        @RenderAnalysisDetails(result)
+                                    }
                                 </div>
                             }
                         </div>

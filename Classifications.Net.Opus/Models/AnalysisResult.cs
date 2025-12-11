@@ -203,6 +203,16 @@ public class DynamicAnalysis
     public Dictionary<string, JsonElement> Fields { get; set; } = new();
 
     /// <summary>
+    /// Returns true if this is a simplified single-page "Archive Page" response
+    /// (only contains {"class":"Archive Page"} with no other fields)
+    /// </summary>
+    public bool IsArchivePageOnly => 
+        Fields.Count == 1 && 
+        Fields.TryGetValue("class", out var classValue) && 
+        classValue.ValueKind == JsonValueKind.String &&
+        classValue.GetString() == "Archive Page";
+
+    /// <summary>
     /// Get a field value as a specific type
     /// </summary>
     public T? GetField<T>(string fieldName)
