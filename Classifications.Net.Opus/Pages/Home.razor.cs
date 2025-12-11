@@ -18,6 +18,9 @@ public partial class Home : IDisposable
     [Inject] private IPromptGeneratorService PromptGenerator { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    // Maximum file size in bytes (50 MB)
+    private const long MaxFileSizeBytes = 50L * 1024 * 1024; // 52,428,800 bytes
+
     // App version from assembly
     private static string AppVersion => Assembly.GetExecutingAssembly()
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] 
@@ -312,14 +315,16 @@ public partial class Home : IDisposable
         
         if (isRetry)
         {
-            // Retry mode: process only previously failed files
-            // Capture the failed files before clearing errors
-            files = errors.Select(e => new DriveFile 
-            { 
-                Id = e.FileId, 
-                Name = e.FileName,
-                Size = "0" // Size unknown for retry, will be skipped in display
-            }).ToList();
+            // Retry mode: process only previously failed files (excluding file size errors)
+            // Capture the failed files before clearing errors, but skip files that failed due to size
+            files = errors
+                .Where(e => !e.Error.Contains("exceeds maximum file size", StringComparison.OrdinalIgnoreCase))
+                .Select(e => new DriveFile 
+                { 
+                    Id = e.FileId, 
+                    Name = e.FileName,
+                    Size = "0" // Size unknown for retry, will be skipped in display
+                }).ToList();
             
             // Clear errors and progress but preserve results
             errors.Clear();
@@ -396,7 +401,36 @@ public partial class Home : IDisposable
                 fileProgressList.Add(new FileProgress(file.Name, null, false, true));
                 StateHasChanged();
 
-                var (result, error) = await AnalyzerService.AnalyzeDocumentAsync(
+                // Check file size before processing
+                if (long.TryParse(file.Size, out var fileSizeBytes) && fileSizeBytes > MaxFileSizeBytes)
+                {
+                    var fileSizeMB = Math.Round(fileSizeBytes / (1024.0 * 1024.0), 1);
+                    var error = new DocumentError
+                    {
+                        FileId = file.Id,
+                        FileName = file.Name,
+                        Error = $"File size ({fileSizeMB} MB) exceeds maximum file size limit of 50 MB",
+                        OccurredAt = DateTime.UtcNow
+                    };
+                    errors.Add(error);
+
+                    var checkDuration = DateTime.UtcNow - currentFileStartTime.Value;
+                    
+                    // Update elapsed time since run started
+                    elapsedTime = DateTime.UtcNow - runStartTime!.Value;
+                    
+                    // Update the file progress entry as failed
+                    var index = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
+                    if (index >= 0)
+                    {
+                        fileProgressList[index] = new FileProgress(file.Name, checkDuration, false, false);
+                    }
+
+                    StateHasChanged();
+                    continue; // Skip to next file
+                }
+
+                var (result, analysisError) = await AnalyzerService.AnalyzeDocumentAsync(
                     file,
                     AuthService.CurrentToken!.AccessToken,
                     settings.GeminiApiKey,
@@ -410,10 +444,10 @@ public partial class Home : IDisposable
                 elapsedTime = DateTime.UtcNow - runStartTime!.Value;
                 
                 // Update the file progress entry
-                var index = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
-                if (index >= 0)
+                var progressIndex = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
+                if (progressIndex >= 0)
                 {
-                    fileProgressList[index] = new FileProgress(file.Name, duration, result != null, false);
+                    fileProgressList[progressIndex] = new FileProgress(file.Name, duration, result != null, false);
                 }
 
                 if (result != null)
@@ -430,9 +464,9 @@ public partial class Home : IDisposable
                     results.Add(result);
                     processedCount++;
                 }
-                else if (error != null)
+                else if (analysisError != null)
                 {
-                    errors.Add(error);
+                    errors.Add(analysisError);
                 }
 
                 StateHasChanged();
