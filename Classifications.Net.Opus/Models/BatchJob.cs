@@ -1,0 +1,300 @@
+using System.Text.Json.Serialization;
+
+namespace Classifications.Net.Opus.Models;
+
+/// <summary>
+/// Represents a batch job submission request
+/// </summary>
+public class BatchJobRequest
+{
+    /// <summary>
+    /// List of files to process in the batch
+    /// </summary>
+    public List<BatchFileItem> Files { get; set; } = new();
+    
+    /// <summary>
+    /// The context cache ID to use for the prompt (created separately)
+    /// </summary>
+    public string? ContextCacheId { get; set; }
+    
+    /// <summary>
+    /// The prompt to use if no context cache is available
+    /// </summary>
+    public string? Prompt { get; set; }
+    
+    /// <summary>
+    /// Google Drive access token
+    /// </summary>
+    public string AccessToken { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini API key
+    /// </summary>
+    public string GeminiApiKey { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini model to use
+    /// </summary>
+    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+}
+
+/// <summary>
+/// Represents a single file in a batch request
+/// </summary>
+public class BatchFileItem
+{
+    /// <summary>
+    /// Google Drive file ID
+    /// </summary>
+    public string FileId { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// File name for display and result mapping
+    /// </summary>
+    public string FileName { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// File size in bytes (as string from Drive API)
+    /// </summary>
+    public string? FileSize { get; set; }
+}
+
+/// <summary>
+/// Response from batch job submission
+/// </summary>
+public class BatchJobSubmissionResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string? BatchId { get; set; }
+    
+    [JsonPropertyName("contextCacheId")]
+    public string? ContextCacheId { get; set; }
+    
+    [JsonPropertyName("totalFiles")]
+    public int TotalFiles { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+    
+    [JsonPropertyName("submittedAt")]
+    public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Batch job status from polling
+/// </summary>
+public class BatchJobStatus
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string BatchId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("state")]
+    public BatchJobState State { get; set; }
+    
+    [JsonPropertyName("totalFiles")]
+    public int TotalFiles { get; set; }
+    
+    [JsonPropertyName("completedFiles")]
+    public int CompletedFiles { get; set; }
+    
+    [JsonPropertyName("failedFiles")]
+    public int FailedFiles { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+    
+    [JsonPropertyName("startedAt")]
+    public DateTime? StartedAt { get; set; }
+    
+    [JsonPropertyName("completedAt")]
+    public DateTime? CompletedAt { get; set; }
+    
+    /// <summary>
+    /// Progress percentage (0-100)
+    /// </summary>
+    public int ProgressPercent => TotalFiles > 0 
+        ? (int)Math.Round((CompletedFiles + FailedFiles) * 100.0 / TotalFiles) 
+        : 0;
+}
+
+/// <summary>
+/// Batch job processing states
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum BatchJobState
+{
+    /// <summary>Job is queued but not yet started</summary>
+    Pending,
+    
+    /// <summary>Job is currently being processed</summary>
+    Processing,
+    
+    /// <summary>Job completed successfully (all files processed)</summary>
+    Completed,
+    
+    /// <summary>Job completed with some failures</summary>
+    PartiallyCompleted,
+    
+    /// <summary>Job failed completely</summary>
+    Failed,
+    
+    /// <summary>Job was cancelled</summary>
+    Cancelled
+}
+
+/// <summary>
+/// Complete batch job results
+/// </summary>
+public class BatchJobResults
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string BatchId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("results")]
+    public List<BatchFileResult> Results { get; set; } = new();
+    
+    [JsonPropertyName("errors")]
+    public List<BatchFileError> Errors { get; set; } = new();
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Individual file result from batch processing
+/// </summary>
+public class BatchFileResult
+{
+    [JsonPropertyName("fileId")]
+    public string FileId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+    
+    [JsonPropertyName("rawText")]
+    public string? RawText { get; set; }
+    
+    [JsonPropertyName("processedAt")]
+    public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Individual file error from batch processing
+/// </summary>
+public class BatchFileError
+{
+    [JsonPropertyName("fileId")]
+    public string FileId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+    
+    [JsonPropertyName("error")]
+    public string Error { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Request to create a context cache
+/// </summary>
+public class ContextCacheRequest
+{
+    /// <summary>
+    /// The prompt/instructions to cache
+    /// </summary>
+    public string Prompt { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini API key
+    /// </summary>
+    public string GeminiApiKey { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini model to use
+    /// </summary>
+    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    
+    /// <summary>
+    /// Time-to-live in seconds (default 2 hours)
+    /// </summary>
+    public int TtlSeconds { get; set; } = 7200;
+}
+
+/// <summary>
+/// Response from context cache creation
+/// </summary>
+public class ContextCacheResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("cacheId")]
+    public string? CacheId { get; set; }
+    
+    [JsonPropertyName("expiresAt")]
+    public DateTime? ExpiresAt { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Tracks the current state of batch processing in the UI
+/// </summary>
+public class BatchProcessingState
+{
+    /// <summary>
+    /// Whether batch processing is active
+    /// </summary>
+    public bool IsActive { get; set; }
+    
+    /// <summary>
+    /// Current batch ID being processed
+    /// </summary>
+    public string? BatchId { get; set; }
+    
+    /// <summary>
+    /// Context cache ID for the current batch
+    /// </summary>
+    public string? ContextCacheId { get; set; }
+    
+    /// <summary>
+    /// Current status of the batch job
+    /// </summary>
+    public BatchJobStatus? Status { get; set; }
+    
+    /// <summary>
+    /// When the batch was submitted
+    /// </summary>
+    public DateTime? SubmittedAt { get; set; }
+    
+    /// <summary>
+    /// Last time we polled for status
+    /// </summary>
+    public DateTime? LastPolledAt { get; set; }
+    
+    /// <summary>
+    /// Number of poll attempts
+    /// </summary>
+    public int PollCount { get; set; }
+    
+    /// <summary>
+    /// Any error message from the batch process
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+    
+    /// <summary>
+    /// Elapsed time since submission
+    /// </summary>
+    public TimeSpan Elapsed => SubmittedAt.HasValue 
+        ? DateTime.UtcNow - SubmittedAt.Value 
+        : TimeSpan.Zero;
+}

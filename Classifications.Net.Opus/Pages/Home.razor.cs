@@ -306,6 +306,13 @@ public partial class Home : IDisposable
     {
         if (!CanStartAnalysis) return;
 
+        // Route to batch or sequential processing based on settings
+        if (settings.UseBatchProcessing)
+        {
+            await StartBatchAnalysis(isRetry);
+            return;
+        }
+
         authError = null;
         isProcessing = true;
         runStartTime = DateTime.UtcNow;
@@ -843,5 +850,6 @@ public partial class Home : IDisposable
     public void Dispose()
     {
         AuthService.OnAuthStateChanged -= OnAuthStateChanged;
+        DisposeBatch();
     }
 }

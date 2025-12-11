@@ -257,3 +257,150 @@ window.fetchApiVersion = async function (scriptUrl) {
     }
 };
 
+/**
+ * Call Google Apps Script batch endpoint with automatic retry
+ * Handles batch operations: createCache, submitBatch, checkStatus, getResults
+ * @param {string} scriptUrl - The deployed Apps Script URL
+ * @param {object} payload - The request payload with 'action' field
+ * @param {number} maxRetries - Maximum number of retry attempts (default: 3)
+ * @returns {Promise<object>} The response data
+ */
+window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3) {
+    let lastError = null;
+    
+    // Longer timeout for batch operations
+    const timeoutMs = payload.action === 'submitBatch' ? 120000 : 60000;
+    
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        
+        try {
+            const response = await fetch(scriptUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'text/plain;charset=utf-8',
+                },
+                body: JSON.stringify(payload),
+                redirect: 'follow',
+                signal: controller.signal
+            });
+            
+            clearTimeout(timeoutId);
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                return {
+                    success: false,
+                    error: `HTTP ${response.status}: ${errorText}`
+                };
+            }
+
+            const text = await response.text();
+            try {
+                return JSON.parse(text);
+            } catch {
+                return {
+                    success: false,
+                    error: `Invalid JSON response: ${text.substring(0, 200)}`
+                };
+            }
+        } catch (error) {
+            clearTimeout(timeoutId);
+            lastError = error;
+            
+            // Check if it was an abort/timeout
+            if (error.name === 'AbortError') {
+                lastError = new Error(`Request timed out after ${timeoutMs / 1000}s`);
+            }
+            
+            // Retry on network/fetch errors with exponential backoff
+            if (attempt < maxRetries) {
+                const delayMs = 2000 * Math.pow(2, attempt - 1);
+                console.log(`Batch fetch attempt ${attempt} failed: ${lastError.message}. Retrying in ${delayMs}ms...`);
+                await new Promise(resolve => setTimeout(resolve, delayMs));
+                continue;
+            }
+        }
+    }
+    
+    return {
+        success: false,
+        error: `Fetch error: ${lastError?.message || 'Unknown error'} (after ${maxRetries} attempts)`
+    };
+};
+
+/**
+ * Start a polling timer for batch status
+ * @param {string} batchId - The batch ID to poll
+ * @param {string} scriptUrl - The Apps Script URL
+ * @param {number} intervalMs - Polling interval in milliseconds
+ * @param {object} dotNetRef - Reference to Blazor component for callbacks
+ * @returns {number} Timer ID for cancellation
+ */
+window.startBatchPolling = function (batchId, scriptUrl, intervalMs, dotNetRef) {
+    console.log(`Starting batch polling for ${batchId} every ${intervalMs}ms`);
+    
+    const timerId = setInterval(async () => {
+        try {
+            const payload = {
+                action: 'checkStatus',
+                batchId: batchId
+            };
+            
+            const response = await window.callBatchAppsScript(scriptUrl, payload, 1);
+            
+            // Notify Blazor of status update
+            if (dotNetRef) {
+                await dotNetRef.invokeMethodAsync('OnBatchStatusUpdate', response);
+            }
+            
+            // Auto-stop polling if batch is complete or failed
+            if (response.state === 'Completed' || 
+                response.state === 'PartiallyCompleted' || 
+                response.state === 'Failed' || 
+                response.state === 'Cancelled') {
+                console.log(`Batch ${batchId} reached terminal state: ${response.state}. Stopping polling.`);
+                clearInterval(timerId);
+                window.activeBatchPollers?.delete(batchId);
+            }
+        } catch (error) {
+            console.error('Polling error:', error);
+        }
+    }, intervalMs);
+    
+    // Track active pollers for cleanup
+    if (!window.activeBatchPollers) {
+        window.activeBatchPollers = new Map();
+    }
+    window.activeBatchPollers.set(batchId, timerId);
+    
+    return timerId;
+};
+
+/**
+ * Stop batch polling
+ * @param {string} batchId - The batch ID to stop polling for
+ */
+window.stopBatchPolling = function (batchId) {
+    if (window.activeBatchPollers?.has(batchId)) {
+        const timerId = window.activeBatchPollers.get(batchId);
+        clearInterval(timerId);
+        window.activeBatchPollers.delete(batchId);
+        console.log(`Stopped polling for batch ${batchId}`);
+    }
+};
+
+/**
+ * Stop all active batch polling
+ */
+window.stopAllBatchPolling = function () {
+    if (window.activeBatchPollers) {
+        for (const [batchId, timerId] of window.activeBatchPollers) {
+            clearInterval(timerId);
+            console.log(`Stopped polling for batch ${batchId}`);
+        }
+        window.activeBatchPollers.clear();
+    }
+};
+

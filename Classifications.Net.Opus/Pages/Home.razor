@@ -71,8 +71,42 @@
                         </div>
                         <input type="text" class="form-control" @bind="settings.GoogleAppsScriptUrl"
                                placeholder="https://script.google.com/macros/s/.../exec" />
-                        <div class="form-text">Deployed DocumentAnalyzer.gs web app URL</div>
+                        <div class="form-text">
+                            @if (settings.UseBatchProcessing)
+                            {
+                                <span>Deployed <strong>BatchDocumentAnalyzer.gs</strong> (batch mode)</span>
+                            }
+                            else
+                            {
+                                <span>Deployed <strong>DocumentAnalyzer.gs</strong> (sequential mode)</span>
+                            }
+                        </div>
                     </div>
+                    
+                    <!-- Processing Mode -->
+                    <div class="col-12">
+                        <hr class="my-2" />
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" @bind="settings.UseBatchProcessing" id="useBatch">
+                            <label class="form-check-label" for="useBatch">
+                                <strong>Batch Processing</strong> — Process all files in parallel (faster)
+                            </label>
+                        </div>
+                    </div>
+                    @if (settings.UseBatchProcessing)
+                    {
+                        <div class="col-md-6">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" @bind="settings.UseContextCaching" id="useCache">
+                                <label class="form-check-label" for="useCache">
+                                    Use Context Caching (reduces token costs)
+                                </label>
+                            </div>
+                        </div>
+                    }
+                    
                     <div class="col-md-6">
                         <label class="form-label">Google Drive Folder ID (Analysis)</label>
                         <input type="text" class="form-control" @bind="settings.DriveFolderId"
@@ -199,13 +233,23 @@
                     <button class="btn btn-outline-secondary btn-sm" @onclick="SignOut">Sign Out</button>
                 }
                 
-                <div class="ms-auto">
+                <div class="ms-auto d-flex gap-2 align-items-center">
+                    @if (settings.UseBatchProcessing)
+                    {
+                        <span class="badge bg-info">Batch Mode</span>
+                    }
+                    @if (batchState?.IsActive == true)
+                    {
+                        <button class="btn btn-outline-danger btn-sm" @onclick="CancelBatchProcessing">
+                            Cancel
+                        </button>
+                    }
                     <button class="btn btn-accent btn-lg" @onclick="() => StartAnalysis()" 
                             disabled="@(!CanStartAnalysis || isProcessing)">
                         @if (isProcessing)
                         {
                             <div class="spinner me-2"></div>
-                            <span>Processing...</span>
+                            <span>@(batchState?.IsActive == true ? "Batch Processing..." : "Processing...")</span>
                         }
                         else
                         {
@@ -221,6 +265,32 @@
             }
         </div>
     </div>
+
+    <!-- Batch Status Panel -->
+    @if (batchState?.IsActive == true)
+    {
+        <div class="card mb-4 fade-in border-info">
+            <div class="card-header bg-info text-white">
+                <strong>Batch Processing</strong> — @(batchState.Status?.State.ToString() ?? "Initializing")
+            </div>
+            <div class="card-body">
+                <div class="progress mb-3" style="height: 20px;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                         style="width: @(batchState.Status?.ProgressPercent ?? 0)%">
+                        @(batchState.Status?.ProgressPercent ?? 0)%
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between text-muted small">
+                    <span>Files: @(batchState.Status?.CompletedFiles ?? 0)/@(batchState.Status?.TotalFiles ?? 0)</span>
+                    <span>Elapsed: @FormatElapsedTime(batchState.Elapsed)</span>
+                    @if (batchState.ContextCacheId != null)
+                    {
+                        <span class="text-success">Cache Active</span>
+                    }
+                </div>
+            </div>
+        </div>
+    }
 
     <!-- Statistics -->
     @if (totalFiles > 0 || isProcessing || processedCount > 0)

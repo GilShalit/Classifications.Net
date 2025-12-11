@@ -19,6 +19,7 @@ builder.Services.AddScoped<ILocalStorageService, LocalStorageService>();
 builder.Services.AddScoped<IGoogleAuthService, GoogleAuthService>();
 builder.Services.AddScoped<IGoogleDriveService, GoogleDriveService>();
 builder.Services.AddScoped<IDocumentAnalyzerService, DocumentAnalyzerService>();
+builder.Services.AddScoped<IBatchAnalyzerService, BatchAnalyzerService>();
 builder.Services.AddScoped<ISchemaStorageService, SchemaStorageService>();
 builder.Services.AddScoped<IPromptGeneratorService, PromptGeneratorService>();
 

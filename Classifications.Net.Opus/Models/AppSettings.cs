@@ -18,6 +18,14 @@ public class AppSettings
     // Retry configuration for transient failures
     public int MaxRetries { get; set; } = 3;
     public int RetryDelayMs { get; set; } = 1000;
+    
+    // Batch processing configuration
+    public bool UseBatchProcessing { get; set; } = false;
+    public int BatchPollingIntervalMs { get; set; } = 30000;
+    public int BatchTimeoutMinutes { get; set; } = 60;
+    public bool UseContextCaching { get; set; } = true;
+    public int ContextCacheTtlSeconds { get; set; } = 7200;
+    public int MaxFilesPerBatch { get; set; } = 500;
 }
 
 /// <summary>
