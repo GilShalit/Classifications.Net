@@ -22,5 +22,6 @@ builder.Services.AddScoped<IDocumentAnalyzerService, DocumentAnalyzerService>();
 builder.Services.AddScoped<IBatchAnalyzerService, BatchAnalyzerService>();
 builder.Services.AddScoped<ISchemaStorageService, SchemaStorageService>();
 builder.Services.AddScoped<IPromptGeneratorService, PromptGeneratorService>();
+builder.Services.AddScoped<ICsvExportService, CsvExportService>();
 
 await builder.Build().RunAsync();

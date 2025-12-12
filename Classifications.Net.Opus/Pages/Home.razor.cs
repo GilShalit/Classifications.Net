@@ -1,4 +1,5 @@
-﻿using Classifications.Net.Opus.Models;
+﻿using Classifications.Net.Opus.Helpers;
+using Classifications.Net.Opus.Models;
 using Classifications.Net.Opus.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -16,6 +17,7 @@ public partial class Home : IDisposable
     [Inject] private ILocalStorageService LocalStorage { get; set; } = default!;
     [Inject] private ISchemaStorageService SchemaStorage { get; set; } = default!;
     [Inject] private IPromptGeneratorService PromptGenerator { get; set; } = default!;
+    [Inject] private ICsvExportService CsvExportService { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
     // Maximum file size in bytes (50 MB)
@@ -563,7 +565,8 @@ public partial class Home : IDisposable
     {
         try
         {
-            var csv = AddUtf8Bom(GenerateCsv());
+            if (currentSchema == null) return;
+            var csv = CsvExportService.AddUtf8Bom(CsvExportService.GenerateResultsCsv(currentSchema, results));
             var fileName = await GenerateExportFileNameAsync("csv");
             
             await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
@@ -578,7 +581,7 @@ public partial class Home : IDisposable
     {
         try
         {
-            var csv = AddUtf8Bom(GenerateErrorsCsv());
+            var csv = CsvExportService.AddUtf8Bom(CsvExportService.GenerateErrorsCsv(errors));
             var fileName = await GenerateExportFileNameAsync("errors.csv");
             
             await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
@@ -587,32 +590,6 @@ public partial class Home : IDisposable
         {
             authError = $"Download failed: {ex.Message}";
         }
-    }
-
-    private string GenerateErrorsCsv()
-    {
-        if (errors.Count == 0) return "";
-        
-        var sb = new System.Text.StringBuilder();
-        
-        // Header row
-        var headers = new List<string> { "FileName", "FileUrl", "Error", "OccurredAt" };
-        sb.AppendLine(string.Join(",", headers.Select(h => EscapeCsvField(h))));
-        
-        // Data rows
-        foreach (var error in errors)
-        {
-            var row = new List<string>
-            {
-                EscapeCsvField(error.FileName),
-                EscapeCsvField(GetFileUrl(error.FileId)),
-                EscapeCsvField(error.Error),
-                EscapeCsvField(error.OccurredAt.ToString("yyyy-MM-dd HH:mm:ss"))
-            };
-            sb.AppendLine(string.Join(",", row));
-        }
-        
-        return sb.ToString();
     }
 
     private async Task ImportResults(InputFileChangeEventArgs e)
@@ -690,162 +667,18 @@ public partial class Home : IDisposable
 
     private static string GetFileUrl(string fileId) => $"https://drive.google.com/file/d/{fileId}/view";
 
-    // Prefix UTF-8 BOM so Excel opens CSV as Unicode
-    private static string AddUtf8Bom(string csv) => "\uFEFF" + (csv ?? string.Empty);
-
     private string GenerateCsv()
     {
         if (currentSchema == null || results.Count == 0) return "";
-        
-        var sb = new System.Text.StringBuilder();
-        
-        // Build header from schema fields
-        var headers = new List<string> { "FileName", "FileUrl" };
-        foreach (var field in currentSchema.Fields)
-        {
-            headers.Add(field.DisplayName);
-        }
-        headers.Add("ProcessedAt");
-        headers.Add("FileSizeMB");
-        headers.Add("AnalysisDurationSeconds");
-        sb.AppendLine(string.Join(",", headers.Select(h => EscapeCsvField(h))));
-        
-        // Build rows
-        foreach (var result in results)
-        {
-            if (result.Analysis == null) continue;
-            
-            var row = new List<string>
-            {
-                EscapeCsvField(result.FileName),
-                EscapeCsvField(GetFileUrl(result.FileId))
-            };
-            
-            foreach (var field in currentSchema.Fields)
-            {
-                var value = GetFieldValueForCsv(result.Analysis, field);
-                row.Add(EscapeCsvField(value));
-            }
-            
-            row.Add(EscapeCsvField(result.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss")));
-            row.Add(EscapeCsvField(result.FileSizeMB.ToString("F1")));
-            row.Add(EscapeCsvField(result.AnalysisDurationSeconds.ToString()));
-            sb.AppendLine(string.Join(",", row));
-        }
-        
-        return sb.ToString();
+        return CsvExportService.GenerateResultsCsv(currentSchema, results);
     }
 
-    private string GetFieldValueForCsv(DynamicAnalysis analysis, SchemaField field)
-    {
-        var rawValue = analysis.GetRawField(field.Name);
-        if (rawValue == null) return "";
-        
-        return field.Type switch
-        {
-            FieldType.String => rawValue.Value.ValueKind == JsonValueKind.String 
-                ? rawValue.Value.GetString() ?? "" 
-                : rawValue.Value.ToString(),
-            FieldType.StringArray => string.Join("|", 
-                rawValue.Value.EnumerateArray()
-                    .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : e.ToString())
-                    .Where(s => !string.IsNullOrEmpty(s))),
-            FieldType.Object => FlattenObjectForCsv(rawValue.Value, field.ChildFields),
-            FieldType.ObjectArray => FlattenObjectArrayForCsv(rawValue.Value, field.ChildFields),
-            _ => ""
-        };
-    }
+    private static string FormatDuration(TimeSpan duration) => TimeFormatter.FormatDuration(duration);
 
-    private string FlattenObjectForCsv(JsonElement element, List<SchemaField>? childFields, int depth = 0)
-    {
-        if (element.ValueKind != JsonValueKind.Object) return "";
-        
-        // Delimiter hierarchy: depth 0 = $ (between second-level properties like hebrew/english)
-        //                      depth 1+ = # (between third-level properties like surname/givenNames)
-        var delimiter = depth == 0 ? "$" : "#";
-        
-        var parts = new List<string>();
-        foreach (var prop in element.EnumerateObject())
-        {
-            if (prop.Value.ValueKind == JsonValueKind.String)
-            {
-                var val = prop.Value.GetString();
-                if (!string.IsNullOrEmpty(val))
-                    parts.Add(val);
-            }
-            else if (prop.Value.ValueKind == JsonValueKind.Object)
-            {
-                var nested = FlattenObjectForCsv(prop.Value, null, depth + 1);
-                if (!string.IsNullOrEmpty(nested))
-                    parts.Add(nested);
-            }
-        }
-        return string.Join(delimiter, parts.Where(p => !string.IsNullOrEmpty(p)));
-    }
+    private static string FormatElapsedTime(TimeSpan elapsed) => TimeFormatter.FormatElapsedTime(elapsed);
 
-    private string FlattenObjectArrayForCsv(JsonElement element, List<SchemaField>? childFields)
-    {
-        if (element.ValueKind != JsonValueKind.Array) return "";
-        
-        var items = new List<string>();
-        foreach (var item in element.EnumerateArray())
-        {
-            items.Add(FlattenObjectForCsv(item, childFields, 0)); // Start at depth 0 for each array item
-        }
-        return string.Join("|", items.Where(i => !string.IsNullOrEmpty(i)));
-    }
-
-    private static string EscapeCsvField(string field)
-    {
-        if (string.IsNullOrEmpty(field)) return "\"\"";
-        
-        // If field contains comma, quote, newline, or pipe - wrap in quotes and escape quotes
-        if (field.Contains(',') || field.Contains('"') || field.Contains('\n') || field.Contains('\r'))
-        {
-            return $"\"{field.Replace("\"", "\"\"")}\"";
-        }
-        return $"\"{field}\"";
-    }
-
-    private static string FormatDuration(TimeSpan duration)
-    {
-        if (duration.TotalMinutes >= 1)
-        {
-            return $"{duration.Minutes}m {duration.Seconds}s";
-        }
-        return $"{(int)Math.Round(duration.TotalSeconds)}s";
-    }
-
-    private static string FormatElapsedTime(TimeSpan elapsed)
-    {
-        if (elapsed.TotalHours >= 1)
-        {
-            return $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
-        }
-        return $"0:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
-    }
-
-    private string GetEstimatedCompletion()
-    {
-        var completedCount = processedCount + errors.Count;
-        if (completedCount == 0 || totalFiles == 0 || elapsedTime.TotalSeconds < 1)
-        {
-            return "--:--";
-        }
-        
-        var percentComplete = (double)completedCount / totalFiles;
-        if (percentComplete >= 1.0)
-        {
-            return "Done";
-        }
-        
-        // Estimate total time based on current progress
-        var estimatedTotalSeconds = elapsedTime.TotalSeconds / percentComplete;
-        var remainingSeconds = estimatedTotalSeconds - elapsedTime.TotalSeconds;
-        var estimatedCompletionTime = DateTime.Now.AddSeconds(remainingSeconds);
-        
-        return estimatedCompletionTime.ToString("HH:mm");
-    }
+    private string GetEstimatedCompletion() => 
+        TimeFormatter.GetEstimatedCompletion(processedCount + errors.Count, totalFiles, elapsedTime);
 
     public void Dispose()
     {
