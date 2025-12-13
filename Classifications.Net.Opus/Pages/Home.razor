@@ -126,92 +126,63 @@
     }
 
     <!-- Statistics -->
-    @if (totalFiles > 0 || isProcessing || processedCount > 0)
-    {
-        <div class="row g-3 mb-4 fade-in" style="animation-delay: 0.2s">
-            <div class="col-md-3">
-                <div class="stat-card">
-                    <div class="stat-value">@totalFiles</div>
-                    <div class="stat-label">Total Files</div>
-                </div>
-            </div>
-            <div class="col-md-2">
-                <div class="stat-card success">
-                    <div class="stat-value">@processedCount</div>
-                    <div class="stat-label">Processed</div>
-                </div>
-            </div>
-            <div class="col-md-2">
-                <div class="stat-card stat-card-time">
-                    <div class="stat-value-time">@FormatElapsedTime(elapsedTime)</div>
-                    <div class="stat-eta">ETA: @GetEstimatedCompletion()</div>
-                </div>
-            </div>
-            <div class="col-md-2">
-                <div class="stat-card error">
-                    <div class="stat-value">@errors.Count</div>
-                    <div class="stat-label">Failed</div>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="stat-card">
-                    <div class="stat-value">@(totalFiles > 0 ? Math.Round((double)(processedCount + errors.Count) / totalFiles * 100) : 0)%</div>
-                    <div class="stat-label">Complete</div>
-                </div>
-            </div>
-        </div>
+    <StatisticsCard
+        TotalFiles="totalFiles"
+        ProcessedCount="processedCount"
+        ErrorCount="errors.Count"
+        ElapsedTime="elapsedTime"
+        IsProcessing="isProcessing" />
 
-        <!-- Progress Panel (Collapsible) -->
-        @if (fileProgressList.Count > 0 || isProcessing)
-        {
-            <div class="card mb-4 fade-in">
-                <div class="card-header d-flex justify-content-between align-items-center collapse-header"
-                     @onclick="() => progressExpanded = !progressExpanded"
-                     aria-expanded="@progressExpanded">
-                    <span>Processing Progress (@(processedCount + errors.Count) / @totalFiles)</span>
-                    <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="6,9 12,15 18,9"></polyline>
-                    </svg>
-                </div>
-                @if (progressExpanded)
-                {
-                    <div class="card-body">
-                        <!-- Progress bar -->
-                        <div class="progress mb-3">
-                            <div class="progress-bar" role="progressbar" 
-                                 style="width: @(totalFiles > 0 ? (processedCount + errors.Count) * 100 / totalFiles : 0)%">
-                            </div>
-                        </div>
-                        
-                        <!-- File list with timings -->
-                        <div class="progress-file-list">
-                            @foreach (var file in fileProgressList)
-                            {
-                                <div class="progress-file-item @(file.IsProcessing ? "processing" : file.IsSuccess ? "success" : "error")">
-                                    <span class="file-name">
-                                        @if (file.IsProcessing)
-                                        {
-                                            <div class="spinner me-2" style="width: 0.9rem; height: 0.9rem; display: inline-block; vertical-align: middle; border-width: 2px; border-color: var(--primary-light); border-top-color: var(--accent-color);"></div>
-                                        }
-                                        @file.FileName
-                                    </span>
-                                    <span class="file-time">
-                                        @if (file.IsProcessing)
-                                        {
-                                            <span>Processing...</span>
-                                        }
-                                        else if (file.Duration.HasValue)
-                                        {
-                                            @FormatDuration(file.Duration.Value)
-                                        }
-                                    </span>
-                                </div>
-                            }
+    <!-- Progress Panel (Collapsible) -->
+    @if (fileProgressList.Count > 0 || isProcessing)
+    {
+        <div class="card mb-4 fade-in">
+            <div class="card-header d-flex justify-content-between align-items-center collapse-header"
+                 @onclick="() => progressExpanded = !progressExpanded"
+                 aria-expanded="@progressExpanded">
+                <span>Processing Progress (@(processedCount + errors.Count) / @totalFiles)</span>
+                <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="6,9 12,15 18,9"></polyline>
+                </svg>
+            </div>
+            @if (progressExpanded)
+            {
+                <div class="card-body">
+                    <!-- Progress bar -->
+                    <div class="progress mb-3">
+                        <div class="progress-bar" role="progressbar" 
+                             style="width: @(totalFiles > 0 ? (processedCount + errors.Count) * 100 / totalFiles : 0)%">
                         </div>
                     </div>
-                }
-            </div>
-        }
+                    
+                    <!-- File list with timings -->
+                    <div class="progress-file-list">
+                        @foreach (var file in fileProgressList)
+                        {
+                            <div class="progress-file-item @(file.IsProcessing ? "processing" : file.IsSuccess ? "success" : "error")">
+                                <span class="file-name">
+                                    @if (file.IsProcessing)
+                                    {
+                                        <div class="spinner me-2" style="width: 0.9rem; height: 0.9rem; display: inline-block; vertical-align: middle; border-width: 2px; border-color: var(--primary-light); border-top-color: var(--accent-color);"></div>
+                                    }
+                                    @file.FileName
+                                </span>
+                                <span class="file-time">
+                                    @if (file.IsProcessing)
+                                    {
+                                        <span>Processing...</span>
+                                    }
+                                    else if (file.Duration.HasValue)
+                                    {
+                                        @FormatDuration(file.Duration.Value)
+                                    }
+                                </span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
     }
 
     <!-- Errors -->

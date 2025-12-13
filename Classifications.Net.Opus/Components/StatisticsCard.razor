@@ -1,0 +1,37 @@
+@using Classifications.Net.Opus.Helpers
+
+@if (TotalFiles > 0 || IsProcessing || ProcessedCount > 0)
+{
+    <div class="row g-3 mb-4 fade-in" style="animation-delay: 0.2s">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-value">@TotalFiles</div>
+                <div class="stat-label">Total Files</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card success">
+                <div class="stat-value">@ProcessedCount</div>
+                <div class="stat-label">Processed</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card stat-card-time">
+                <div class="stat-value-time">@TimeFormatter.FormatElapsedTime(ElapsedTime)</div>
+                <div class="stat-eta">ETA: @GetEstimatedCompletion()</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card error">
+                <div class="stat-value">@ErrorCount</div>
+                <div class="stat-label">Failed</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-value">@(TotalFiles > 0 ? Math.Round((double)(ProcessedCount + ErrorCount) / TotalFiles * 100) : 0)%</div>
+                <div class="stat-label">Complete</div>
+            </div>
+        </div>
+    </div>
+}
