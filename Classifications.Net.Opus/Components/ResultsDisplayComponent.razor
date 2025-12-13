@@ -1,0 +1,490 @@
+@using System.Text.Json
+@using Classifications.Net.Opus.Models
+
+<!-- Results -->
+@if (Results.Count > 0)
+{
+    <div class="card fade-in">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Analysis Results (@Results.Count documents)</span>
+            <div class="d-flex gap-2 align-items-center">
+                <label class="btn btn-outline-light btn-sm mb-0" style="cursor: pointer;">
+                    Import Results
+                    <InputFile OnChange="ImportResults" accept=".json" style="display: none;" />
+                </label>
+                @if (!string.IsNullOrEmpty(importResultsMessage))
+                {
+                    <span class="@(importResultsMessageIsError ? "text-danger" : "text-success")" style="font-size: 0.85em;">@importResultsMessage</span>
+                }
+                <div class="view-toggle">
+                    <button class="btn @(ViewMode == ViewModeEnum.Formatted ? "active" : "")" @onclick="() => OnViewModeChanged(ViewModeEnum.Formatted)">
+                        Formatted
+                    </button>
+                    <button class="btn @(ViewMode == ViewModeEnum.RawJson ? "active" : "")" @onclick="() => OnViewModeChanged(ViewModeEnum.RawJson)">
+                        Raw JSON
+                    </button>
+                    <button class="btn @(ViewMode == ViewModeEnum.RawCsv ? "active" : "")" @onclick="() => OnViewModeChanged(ViewModeEnum.RawCsv)">
+                        Raw CSV
+                    </button>
+                </div>
+                <button class="btn btn-outline-light btn-sm" @onclick="DownloadResultsJson">
+                    JSON
+                </button>
+                <button class="btn btn-outline-light btn-sm" @onclick="DownloadResultsCsv">
+                    CSV
+                </button>
+                <button class="btn btn-outline-light btn-sm" @onclick="DownloadErrorsCsv"
+                        disabled="@(Errors.Count == 0)">
+                    Errors
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            @if (ViewMode == ViewModeEnum.RawJson)
+            {
+                <div class="json-display">
+                    <pre>@GetFormattedExportJson()</pre>
+                </div>
+            }
+            else if (ViewMode == ViewModeEnum.RawCsv)
+            {
+                <div class="json-display">
+                    <pre>@GenerateCsv()</pre>
+                </div>
+            }
+            else
+            {
+                @foreach (var result in Results)
+                {
+                    <div class="result-item">
+                        <div class="result-item-header" @onclick="() => ToggleResult(result.FileId)">
+                            <div>
+                                <a href="@GetFileUrl(result.FileId)" target="_blank" @onclick:stopPropagation="true" class="file-link">
+                                    <strong>@result.FileName</strong>
+                                </a>
+                                @if (result.Analysis != null)
+                                {
+                                    @if (result.Analysis.IsArchivePageOnly)
+                                    {
+                                        <span class="badge-status badge-warning ms-2">Archive Page</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-status badge-success ms-2">Analyzed</span>
+                                    }
+                                }
+                            </div>
+                            @if (result.Analysis != null && CurrentSchema != null && !result.Analysis.IsArchivePageOnly)
+                            {
+                                @* Find title fields dynamically from schema - look for fields with "title" in name *@
+                                var titleFields = CurrentSchema.Fields
+                                    .Where(f => f.Name.Contains("title", StringComparison.OrdinalIgnoreCase))
+                                    .Select(f => new { 
+                                        Field = f, 
+                                        Value = result.Analysis.GetRawField(f.Name),
+                                        IsRtl = f.Name.EndsWith("He", StringComparison.OrdinalIgnoreCase) || 
+                                                f.DisplayName.Contains("Hebrew", StringComparison.OrdinalIgnoreCase)
+                                    })
+                                    .Where(x => x.Value.HasValue && x.Value.Value.ValueKind == JsonValueKind.String)
+                                    .Select(x => new { 
+                                        x.Field, 
+                                        Text = x.Value!.Value.GetString(), 
+                                        x.IsRtl 
+                                    })
+                                    .Where(x => !string.IsNullOrEmpty(x.Text))
+                                    .ToList();
+                                
+                                if (titleFields.Any())
+                                {
+                                    <div class="result-titles ms-auto me-3" style="font-size: 0.85em; color: var(--text-secondary, #666); text-align: right;">
+                                        @for (int i = 0; i < titleFields.Count; i++)
+                                        {
+                                            if (i > 0)
+                                            {
+                                                <span class="mx-2">|</span>
+                                            }
+                                            var titleField = titleFields[i];
+                                            if (titleField.IsRtl)
+                                            {
+                                                <span class="title-hebrew rtl" dir="rtl">@titleField.Text</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="title-english">@titleField.Text</span>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            }
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                 style="transform: rotate(@(ExpandedResults.Contains(result.FileId) ? "180deg" : "0"))">
+                                <polyline points="6,9 12,15 18,9"></polyline>
+                            </svg>
+                        </div>
+                        @if (ExpandedResults.Contains(result.FileId) && result.Analysis != null)
+                        {
+                            <div class="result-item-body">
+                                @if (result.Analysis.IsArchivePageOnly)
+                                {
+                                    <div class="alert alert-info mb-3">
+                                        <strong>Single Page Document</strong> — Classified as Archive Page (no further analysis performed)
+                                    </div>
+                                    <div class="d-flex gap-4 text-muted small">
+                                        <span><strong>File Size:</strong> @result.FileSizeMB.ToString("F1") MB</span>
+                                        <span><strong>Analysis Time:</strong> @result.AnalysisDurationSeconds seconds</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    @RenderAnalysisDetails(result)
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+else
+{
+    <!-- Empty state with import option -->
+    <div class="card fade-in">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Analysis Results (0 documents)</span>
+            <div class="d-flex gap-2 align-items-center">
+                <label class="btn btn-outline-light btn-sm mb-0" style="cursor: pointer;">
+                    Import Results
+                    <InputFile OnChange="ImportResults" accept=".json" style="display: none;" />
+                </label>
+                @if (!string.IsNullOrEmpty(importResultsMessage))
+                {
+                    <span class="@(importResultsMessageIsError ? "text-danger" : "text-success")" style="font-size: 0.85em;">@importResultsMessage</span>
+                }
+            </div>
+        </div>
+        <div class="card-body text-center text-muted py-5">
+            <p class="mb-0">No results yet. Run an analysis or import previously saved results.</p>
+        </div>
+    </div>
+}
+
+@code {
+    // Helper methods to categorize fields based on their names (pattern-based, not hardcoded)
+    private static bool IsTitleField(SchemaField field) =>
+        field.Name.Contains("title", StringComparison.OrdinalIgnoreCase);
+    
+    private static bool IsSummaryField(SchemaField field) =>
+        field.Name.Contains("summary", StringComparison.OrdinalIgnoreCase) ||
+        (field.Name.Contains("sum", StringComparison.OrdinalIgnoreCase) && !IsTitleField(field));
+
+    private RenderFragment RenderAnalysisDetails(DocumentResult result) => __builder =>
+    {
+        if (CurrentSchema == null || result.Analysis == null) return;
+        
+        // Separate fields into categories for ordered rendering
+        var titleFields = CurrentSchema.Fields.Where(IsTitleField).ToList();
+        var summaryFields = CurrentSchema.Fields.Where(IsSummaryField).ToList();
+        var otherFields = CurrentSchema.Fields.Where(f => !IsTitleField(f) && !IsSummaryField(f)).ToList();
+        
+        <div class="row g-4">
+            @* First: Render summary fields (full width) *@
+            @foreach (var field in summaryFields)
+            {
+                @RenderField(field, result.Analysis)
+            }
+            
+            @* Second: Render all other fields (excluding title - shown in header) *@
+            @foreach (var field in otherFields)
+            {
+                @RenderField(field, result.Analysis)
+            }
+
+            @* File metadata section - at the bottom of each card *@
+            <div class="col-12">
+                <div class="d-flex gap-4 text-muted small border-top pt-3 mt-2">
+                    <span>
+                        <strong>File Size:</strong> @result.FileSizeMB.ToString("F1") MB
+                    </span>
+                    <span>
+                        <strong>Analysis Time:</strong> @result.AnalysisDurationSeconds seconds
+                    </span>
+                </div>
+            </div>
+
+            @* Raw JSON Toggle *@
+            <div class="col-12">
+                <details>
+                    <summary class="text-muted" style="cursor: pointer;">View Raw JSON Response</summary>
+                    <div class="json-display mt-2">
+                        <pre>@result.RawJson</pre>
+                    </div>
+                </details>
+            </div>
+        </div>
+    };
+
+    private RenderFragment RenderField(SchemaField field, DynamicAnalysis analysis) => __builder =>
+    {
+        // Skip title fields - they're already displayed in the result item header
+        if (IsTitleField(field))
+            return;
+
+        var rawValue = analysis.GetRawField(field.Name);
+        
+        // Column width layout rules:
+        //   - Summary fields ? full width (col-12)
+        //   - All other fields ? three columns (col-md-4)
+        var colClass = IsSummaryField(field) ? "col-12" : "col-md-4";
+        
+        // Check if field should be RTL (Hebrew) - matches "he" exact or names ending in "He" or DisplayName containing "Hebrew"
+        var isRtl = field.Name == "he" || 
+                    field.Name.EndsWith("He", StringComparison.OrdinalIgnoreCase) ||
+                    field.DisplayName.Contains("Hebrew", StringComparison.OrdinalIgnoreCase);
+
+        <div class="@colClass border border-light-subtle rounded p-2">
+            <h6 class="text-muted mb-2">@field.DisplayName</h6>
+            @if (rawValue == null)
+            {
+                <span class="text-muted">No data</span>
+            }
+            else
+            {
+                @switch (field.Type)
+                {
+                    case FieldType.String:
+                        @RenderStringField(rawValue.Value, isRtl)
+                        break;
+                        
+                    case FieldType.StringArray:
+                        @RenderStringArrayField(rawValue.Value)
+                        break;
+                        
+                    case FieldType.Object:
+                        @RenderObjectField(rawValue.Value, field.ChildFields, isRtl)
+                        break;
+                        
+                    case FieldType.ObjectArray:
+                        @RenderObjectArrayField(rawValue.Value, field.ChildFields)
+                        break;
+                }
+            }
+        </div>
+    };
+
+    private RenderFragment RenderStringField(JsonElement element, bool isRtl) => __builder =>
+    {
+        var value = element.ValueKind == JsonValueKind.String 
+            ? element.GetString() 
+            : element.ToString();
+            
+        if (string.IsNullOrEmpty(value))
+        {
+            <span class="text-muted">Not specified</span>
+        }
+        else if (isRtl)
+        {
+            <div class="rtl p-3 bg-light rounded">@value</div>
+        }
+        else
+        {
+            <div class="p-3 bg-light rounded">@value</div>
+        }
+    };
+
+    private RenderFragment RenderStringArrayField(JsonElement element) => __builder =>
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            <span class="text-muted">Invalid format</span>
+            return;
+        }
+        
+        var items = element.EnumerateArray()
+            .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : e.ToString())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .ToList();
+            
+        if (items.Count == 0)
+        {
+            <span class="text-muted">None identified</span>
+        }
+        else
+        {
+            <div class="p-3 bg-light rounded">
+                <ol class="mb-0">
+                    @foreach (var item in items)
+                    {
+                        <li>@item</li>
+                    }
+                </ol>
+            </div>
+        }
+    };
+
+    private RenderFragment RenderObjectField(JsonElement element, List<SchemaField>? childFields, bool isRtl) => __builder =>
+    {
+        if (element.ValueKind == JsonValueKind.Null)
+        {
+            <span class="text-muted">Unknown</span>
+            return;
+        }
+        
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            <span class="text-muted">Invalid format</span>
+            return;
+        }
+        
+        @RenderObjectContent(element, childFields, isRtl, isInArray: false)
+    };
+
+    private RenderFragment RenderObjectArrayField(JsonElement element, List<SchemaField>? childFields) => __builder =>
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            <span class="text-muted">Invalid format</span>
+            return;
+        }
+        
+        var items = element.EnumerateArray().ToList();
+        
+        if (items.Count == 0)
+        {
+            <span class="text-muted">Unknown</span>
+            return;
+        }
+        
+        <div class="p-3 bg-light rounded">
+            @foreach (var item in items)
+            {
+                <div class="mb-2">
+                    @if (item.ValueKind == JsonValueKind.Object)
+                    {
+                        @RenderObjectContent(item, childFields, isRtl: false, isInArray: true)
+                    }
+                    else
+                    {
+                        <span>@item.ToString()</span>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    /// <summary>
+    /// Schema-driven method to render object content based on childFields definition.
+    /// When isInArray=true, uses inline spans with " / " separator.
+    /// When isInArray=false, uses stacked divs.
+    /// 
+    /// RTL Convention: Fields are rendered with RTL direction when their name is "he" (exact),
+    /// ends with "He" (e.g., titleHe, sumHe), or their DisplayName contains "Hebrew".
+    /// This naming convention should be followed in schema definitions for any Hebrew/RTL text fields.
+    /// </summary>
+    private RenderFragment RenderObjectContent(JsonElement element, List<SchemaField>? childFields, bool isRtl, bool isInArray) => __builder =>
+    {
+        if (childFields == null || childFields.Count == 0)
+        {
+            // Fallback: display raw JSON if no schema info available
+            var rawValue = element.ToString();
+            if (string.IsNullOrEmpty(rawValue) || rawValue == "{}")
+            {
+                <span class="text-muted">Unknown</span>
+            }
+            else
+            {
+                <span>@rawValue</span>
+            }
+            return;
+        }
+        
+        // Extract values for each child field defined in the schema
+        var parts = new List<(string value, bool isRtl)>();
+        
+        foreach (var field in childFields)
+        {
+            if (!element.TryGetProperty(field.Name, out var propValue))
+                continue;
+            
+            // RTL Convention: Apply RTL direction to fields named "he" or ending with "He"
+            var fieldIsRtl = field.Name == "he" || field.Name.EndsWith("He", StringComparison.OrdinalIgnoreCase);
+            
+            string? value = field.Type switch
+            {
+                FieldType.String => propValue.ValueKind == JsonValueKind.String 
+                    ? propValue.GetString() 
+                    : (propValue.ValueKind != JsonValueKind.Null ? propValue.ToString() : null),
+                FieldType.Object => ExtractDisplayValue(propValue, field.ChildFields),
+                _ => propValue.ValueKind != JsonValueKind.Null ? propValue.ToString() : null
+            };
+            
+            if (!string.IsNullOrEmpty(value))
+            {
+                parts.Add((value, fieldIsRtl));
+            }
+        }
+        
+        if (parts.Count == 0)
+        {
+            <span class="text-muted">Unknown</span>
+        }
+        else if (isInArray)
+        {
+            // Inline format for array items: "value1 / value2"
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (i > 0)
+                {
+                    <span> / </span>
+                }
+                <span class="@(parts[i].isRtl ? "rtl" : "")">@parts[i].value</span>
+            }
+        }
+        else
+        {
+            // Stacked format for single objects
+            <div class="p-3 bg-light rounded">
+                @foreach (var part in parts)
+                {
+                    <div class="@(part.isRtl ? "rtl" : "")">@part.value</div>
+                }
+            </div>
+        }
+    };
+
+    private string ExtractDisplayValue(JsonElement element, List<SchemaField>? childFields)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            return element.ToString();
+            
+        var parts = new List<string>();
+        
+        if (childFields != null)
+        {
+            foreach (var field in childFields)
+            {
+                if (element.TryGetProperty(field.Name, out var propValue) && 
+                    propValue.ValueKind == JsonValueKind.String)
+                {
+                    var val = propValue.GetString();
+                    if (!string.IsNullOrEmpty(val))
+                        parts.Add(val);
+                }
+            }
+        }
+        else
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    var val = prop.Value.GetString();
+                    if (!string.IsNullOrEmpty(val))
+                        parts.Add(val);
+                }
+            }
+        }
+        
+        return string.Join(" ", parts);
+    }
+}

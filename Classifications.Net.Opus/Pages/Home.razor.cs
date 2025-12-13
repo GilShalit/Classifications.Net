@@ -1,6 +1,7 @@
 ﻿using Classifications.Net.Opus.Helpers;
 using Classifications.Net.Opus.Models;
 using Classifications.Net.Opus.Services;
+using Classifications.Net.Opus.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
@@ -32,25 +33,18 @@ public partial class Home : IDisposable
     private AppSettings settings = new();
     private List<DocumentResult> results = new();
     private List<DocumentError> errors = new();
-    private HashSet<string> expandedResults = new();
     private List<FileProgress> fileProgressList = new();
     
     private bool settingsExpanded = true;
     private bool isSigningIn = false;
     private bool isProcessing = false;
-    private ViewMode viewMode = ViewMode.Formatted;
     private bool progressExpanded = true;
 
     // Schema-related state
     private AnalysisSchema? currentSchema;
     private bool schemaExpanded = false;
 
-    // Import results state
-    private string? importResultsMessage;
-    private bool importResultsMessageIsError = false;
-
-    private enum ViewMode { Formatted, RawJson, RawCsv }
-    
+    // Analysis state
     private int totalFiles = 0;
     private int processedCount = 0;
     private string? currentFileName;
@@ -333,183 +327,23 @@ public partial class Home : IDisposable
         }
     }
 
-    private void ToggleResult(string fileId)
+    private void HandleImportCompleted(ResultsDisplayComponent.ImportResultsEventArgs args)
     {
-        if (expandedResults.Contains(fileId))
-            expandedResults.Remove(fileId);
-        else
-            expandedResults.Add(fileId);
-    }
+        // Clear existing results and load imported data
+        results.Clear();
+        errors.Clear();
+        fileProgressList.Clear();
 
-    private string GetFormattedExportJson()
-    {
-        var export = new AnalysisResultsExport
-        {
-            FolderId = settings.DriveFolderId,
-            ProcessedAt = DateTime.UtcNow,
-            Documents = results,
-            Errors = errors
-        };
+        // Add imported data
+        results.AddRange(args.ImportedResults);
+        errors.AddRange(args.ImportedErrors);
 
-        return JsonSerializer.Serialize(export, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
-    }
+        // Update statistics
+        totalFiles = results.Count + errors.Count;
+        processedCount = results.Count;
+        progressExpanded = false;
 
-    private async Task<string> GenerateExportFileNameAsync(string extension)
-    {
-        try
-        {
-            if (!AuthService.IsAuthenticated || string.IsNullOrEmpty(settings.DriveFolderId))
-            {
-                return $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
-            }
-
-            var pathParts = await DriveService.BuildFolderPathAsync(
-                settings.DriveFolderId,
-                settings.RootFolderId,
-                AuthService.CurrentToken!.AccessToken);
-
-            var pathString = pathParts.Count > 0 
-                ? string.Join(" - ", pathParts)
-                : "export";
-
-            return $"{pathString} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
-        }
-        catch
-        {
-            // Fallback if folder info can't be retrieved
-            return $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
-        }
-    }
-
-    private async Task DownloadResultsJson()
-    {
-        try
-        {
-            var json = GetFormattedExportJson();
-            var fileName = await GenerateExportFileNameAsync("json");
-            
-            await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
-        }
-        catch (Exception ex)
-        {
-            authError = $"Download failed: {ex.Message}";
-        }
-    }
-
-    private async Task DownloadResultsCsv()
-    {
-        try
-        {
-            if (currentSchema == null) return;
-            var csv = CsvExportService.AddUtf8Bom(CsvExportService.GenerateResultsCsv(currentSchema, results));
-            var fileName = await GenerateExportFileNameAsync("csv");
-            
-            await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
-        }
-        catch (Exception ex)
-        {
-            authError = $"Download failed: {ex.Message}";
-        }
-    }
-
-    private async Task DownloadErrorsCsv()
-    {
-        try
-        {
-            var csv = CsvExportService.AddUtf8Bom(CsvExportService.GenerateErrorsCsv(errors));
-            var fileName = await GenerateExportFileNameAsync("errors.csv");
-            
-            await JS.InvokeVoidAsync("downloadFile", fileName, csv, "text/csv");
-        }
-        catch (Exception ex)
-        {
-            authError = $"Download failed: {ex.Message}";
-        }
-    }
-
-    private async Task ImportResults(InputFileChangeEventArgs e)
-    {
-        try
-        {
-            var file = e.File;
-            if (file == null) return;
-
-            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB limit
-            using var reader = new System.IO.StreamReader(stream);
-            var json = await reader.ReadToEndAsync();
-
-            var options = new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            };
-
-            var importedData = JsonSerializer.Deserialize<AnalysisResultsExport>(json, options);
-            
-            if (importedData == null)
-            {
-                importResultsMessage = "Invalid results file";
-                importResultsMessageIsError = true;
-                ClearImportResultsMessageAfterDelay();
-                return;
-            }
-
-            // Clear existing results and load imported data
-            results.Clear();
-            errors.Clear();
-            expandedResults.Clear();
-            fileProgressList.Clear();
-
-            // Re-parse Analysis from RawJson for each document
-            foreach (var doc in importedData.Documents)
-            {
-                if (!string.IsNullOrEmpty(doc.RawJson) && doc.Analysis == null)
-                {
-                    doc.Analysis = DynamicAnalysis.Parse(doc.RawJson);
-                }
-                results.Add(doc);
-            }
-
-            foreach (var error in importedData.Errors)
-            {
-                errors.Add(error);
-            }
-
-            // Update statistics
-            totalFiles = results.Count + errors.Count;
-            processedCount = results.Count;
-            progressExpanded = false;
-
-            importResultsMessage = $"Loaded {results.Count} documents";
-            importResultsMessageIsError = false;
-            ClearImportResultsMessageAfterDelay();
-        }
-        catch (Exception ex)
-        {
-            importResultsMessage = $"Import failed: {ex.Message}";
-            importResultsMessageIsError = true;
-            ClearImportResultsMessageAfterDelay();
-        }
-    }
-
-    private void ClearImportResultsMessageAfterDelay()
-    {
-        _ = Task.Delay(4000).ContinueWith(_ =>
-        {
-            importResultsMessage = null;
-            InvokeAsync(StateHasChanged);
-        });
-    }
-
-    private static string GetFileUrl(string fileId) => $"https://drive.google.com/file/d/{fileId}/view";
-
-    private string GenerateCsv()
-    {
-        if (currentSchema == null || results.Count == 0) return "";
-        return CsvExportService.GenerateResultsCsv(currentSchema, results);
+        StateHasChanged();
     }
 
     private static string FormatDuration(TimeSpan duration) => TimeFormatter.FormatDuration(duration);
