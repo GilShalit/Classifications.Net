@@ -1,0 +1,50 @@
+@if (FileProgressList.Count > 0 || IsProcessing)
+{
+    <div class="card mb-4 fade-in">
+        <div class="card-header d-flex justify-content-between align-items-center collapse-header"
+             @onclick="ToggleExpanded"
+             aria-expanded="@IsExpanded">
+            <span>Processing Progress (@(ProcessedCount + ErrorCount) / @TotalFiles)</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6,9 12,15 18,9"></polyline>
+            </svg>
+        </div>
+        @if (IsExpanded)
+        {
+            <div class="card-body">
+                <!-- Progress bar -->
+                <div class="progress mb-3">
+                    <div class="progress-bar" role="progressbar" 
+                         style="width: @(TotalFiles > 0 ? (ProcessedCount + ErrorCount) * 100 / TotalFiles : 0)%">
+                    </div>
+                </div>
+                
+                <!-- File list with timings -->
+                <div class="progress-file-list">
+                    @foreach (var file in FileProgressList)
+                    {
+                        <div class="progress-file-item @(file.IsProcessing ? "processing" : file.IsSuccess ? "success" : "error")">
+                            <span class="file-name">
+                                @if (file.IsProcessing)
+                                {
+                                    <div class="spinner me-2" style="width: 0.9rem; height: 0.9rem; display: inline-block; vertical-align: middle; border-width: 2px; border-color: var(--primary-light); border-top-color: var(--accent-color);"></div>
+                                }
+                                @file.FileName
+                            </span>
+                            <span class="file-time">
+                                @if (file.IsProcessing)
+                                {
+                                    <span>Processing...</span>
+                                }
+                                else if (file.Duration.HasValue)
+                                {
+                                    @FormatDuration(file.Duration.Value)
+                                }
+                            </span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}

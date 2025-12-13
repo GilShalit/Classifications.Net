@@ -53,8 +53,6 @@ public partial class Home : IDisposable
     private DateTime? runStartTime;
     private TimeSpan elapsedTime = TimeSpan.Zero;
 
-    private record FileProgress(string FileName, TimeSpan? Duration, bool IsSuccess, bool IsProcessing = false);
-
     private bool CanStartAnalysis => 
         AuthService.IsAuthenticated &&
         !string.IsNullOrEmpty(settings.GoogleAppsScriptUrl) &&
