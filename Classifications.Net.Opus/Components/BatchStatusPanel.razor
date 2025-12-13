@@ -16,9 +16,26 @@
                 <span>Elapsed: @FormatElapsedTime(BatchState.Elapsed)</span>
                 @if (BatchState.ContextCacheId != null)
                 {
-                    <span class="text-success">Cache Active</span>
+                    @if (BatchState.UsesGeminiCache)
+                    {
+                        <span class="text-success" title="Using Gemini server-side caching (reduced token costs)">
+                            <i class="bi bi-cloud-check"></i> Gemini Cache
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="text-warning" title="@(BatchState.CacheFallbackReason ?? "Using local cache (full token costs)")">
+                            <i class="bi bi-hdd"></i> Local Cache
+                        </span>
+                    }
                 }
             </div>
+            @if (!string.IsNullOrEmpty(BatchState.CacheFallbackReason))
+            {
+                <div class="alert alert-warning mt-2 mb-0 py-1 px-2 small">
+                    <strong>Note:</strong> Gemini caching unavailable — @BatchState.CacheFallbackReason
+                </div>
+            }
         </div>
     </div>
 }

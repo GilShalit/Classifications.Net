@@ -1,4 +1,5 @@
 /**
+
  * BatchDocumentAnalyzer.gs
  * Google Apps Script for batch document analysis using Gemini Batch API
  * 
@@ -21,6 +22,7 @@ const API_VERSION = "2.0.0-batch";
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const MAX_CONCURRENT_REQUESTS = 10;
 const CACHE_PROPERTY_PREFIX = "batch_";
+const STALE_BATCH_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 /**
  * Handle GET requests - return API version
@@ -55,6 +57,9 @@ function doPost(e) {
       case "getResults":
         result = handleGetResults(payload);
         break;
+      case "cleanupBatch":
+        result = handleCleanupBatch(payload);
+        break;
       default:
         // Legacy single-file processing (backward compatibility)
         result = handleSingleFile(payload);
@@ -72,42 +77,211 @@ function doPost(e) {
 }
 
 /**
- * Create a context cache for the prompt
- * Note: Gemini context caching requires specific API setup
+ * Create a context cache for the prompt using Gemini's cachedContents API
+ * This significantly reduces token costs by caching the system instruction server-side
+ * See: https://ai.google.dev/gemini-api/docs/caching
  */
 function handleCreateCache(payload) {
   const { prompt, geminiApiKey, geminiModel, ttlSeconds } = payload;
   
   try {
-    // For now, we store the prompt in script properties as a simple cache
-    // Real Gemini context caching would use the caching API endpoint
-    const cacheId = `cache_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    const cacheData = {
-      prompt: prompt,
-      model: geminiModel,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString()
+    // Create cache using Gemini's cachedContents API
+    const url = `${GEMINI_API_BASE}/cachedContents?key=${geminiApiKey}`;
+    
+    // The model name must include the full path for caching
+    const fullModelName = `models/${geminiModel}`;
+    
+    const requestBody = {
+      model: fullModelName,
+      contents: [{
+        role: "user",
+        parts: [{
+          text: prompt
+        }]
+      }],
+      ttl: `${ttlSeconds}s`,
+      displayName: `batch_cache_${Date.now()}`
     };
     
-    // Store in script properties (limited to 9KB per property)
-    // For larger prompts, consider using Cache Service or external storage
-    const scriptProperties = PropertiesService.getScriptProperties();
-    scriptProperties.setProperty(CACHE_PROPERTY_PREFIX + cacheId, JSON.stringify(cacheData));
+    const response = UrlFetchApp.fetch(url, {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify(requestBody),
+      muteHttpExceptions: true
+    });
     
-    // TODO: When Gemini Batch API is available, use actual context caching:
-    // const cacheResponse = createGeminiContextCache(prompt, geminiApiKey, geminiModel, ttlSeconds);
+    const responseCode = response.getResponseCode();
+    const responseText = response.getContentText();
+    
+    if (responseCode !== 200) {
+      console.log(`Gemini cache creation failed (${responseCode}): ${responseText}`);
+      
+      // Parse error details if possible
+      let errorDetail = responseText;
+      try {
+        const errorJson = JSON.parse(responseText);
+        if (errorJson.error && errorJson.error.message) {
+          errorDetail = errorJson.error.message;
+        }
+      } catch (e) {
+        // Keep raw responseText if not JSON
+      }
+      
+      // Fall back to local cache, but include why Gemini caching failed
+      const fallbackResult = createLocalCache(prompt, geminiModel, ttlSeconds);
+      fallbackResult.fallbackReason = `Gemini cache API error (${responseCode}): ${errorDetail}`;
+      return fallbackResult;
+    }
+    
+    const cacheResponse = JSON.parse(responseText);
+    
+    // The response contains the cache name in format: cachedContents/{id}
+    const geminiCacheName = cacheResponse.name;
+    const expiresAt = cacheResponse.expireTime;
+    
+    // Generate a local ID for tracking
+    const localCacheId = `cache_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    
+    // Store mapping in script properties for reference
+    const cacheData = {
+      geminiCacheName: geminiCacheName,
+      model: geminiModel,
+      createdAt: new Date().toISOString(),
+      expiresAt: expiresAt,
+      usesGeminiCache: true
+    };
+    
+    const scriptProperties = PropertiesService.getScriptProperties();
+    scriptProperties.setProperty(CACHE_PROPERTY_PREFIX + localCacheId, JSON.stringify(cacheData));
+    
+    console.log(`Created Gemini cache: ${geminiCacheName}, local ID: ${localCacheId}`);
     
     return {
       success: true,
-      cacheId: cacheId,
-      expiresAt: cacheData.expiresAt
+      cacheId: localCacheId,
+      geminiCacheName: geminiCacheName,
+      expiresAt: expiresAt,
+      usesGeminiCache: true
     };
     
   } catch (error) {
-    return {
-      success: false,
-      error: `Failed to create cache: ${error.message}`
-    };
+    console.log(`Cache creation error: ${error.message}, falling back to local cache`);
+    const fallbackResult = createLocalCache(prompt, geminiModel, ttlSeconds);
+    fallbackResult.fallbackReason = `Exception: ${error.message}`;
+    return fallbackResult;
+  }
+}
+
+/**
+ * Fallback: Create a local cache in script properties
+ * Used when Gemini caching is not available (e.g., unsupported model)
+ */
+function createLocalCache(prompt, geminiModel, ttlSeconds) {
+  const cacheId = `cache_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  const cacheData = {
+    prompt: prompt,
+    model: geminiModel,
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+    usesGeminiCache: false
+  };
+  
+  const scriptProperties = PropertiesService.getScriptProperties();
+  scriptProperties.setProperty(CACHE_PROPERTY_PREFIX + cacheId, JSON.stringify(cacheData));
+  
+  console.log(`Created local cache (fallback): ${cacheId}`);
+  
+  return {
+    success: true,
+    cacheId: cacheId,
+    geminiCacheName: null,
+    expiresAt: cacheData.expiresAt,
+    usesGeminiCache: false
+    // fallbackReason will be added by caller if needed
+  };
+}
+
+/**
+ * Cleanup old/stale batches to prevent storage quota issues
+ * Called proactively before submitting new batches
+ * @returns {number} Number of cleaned entries
+ */
+function cleanupStaleBatches() {
+  const scriptProperties = PropertiesService.getScriptProperties();
+  const allKeys = scriptProperties.getKeys();
+  const now = new Date();
+  
+  let cleanedCount = 0;
+  
+  allKeys.forEach(key => {
+    if (key.startsWith(CACHE_PROPERTY_PREFIX)) {
+      try {
+        const data = JSON.parse(scriptProperties.getProperty(key));
+        const createdAt = new Date(data.createdAt || data.startedAt);
+        
+        // Delete if older than max age, completed, or failed
+        if ((now - createdAt > STALE_BATCH_MAX_AGE_MS) || 
+            data.state === "Completed" || 
+            data.state === "Failed" ||
+            data.state === "PartiallyCompleted") {
+          scriptProperties.deleteProperty(key);
+          cleanedCount++;
+        }
+      } catch (e) {
+        // Corrupted entry - delete it
+        scriptProperties.deleteProperty(key);
+        cleanedCount++;
+      }
+    }
+  });
+  
+  if (cleanedCount > 0) {
+    console.log(`Cleaned up ${cleanedCount} stale entries`);
+  }
+  return cleanedCount;
+}
+
+/**
+ * Safely update batch state with fallback if storage is full
+ * @param {string} batchId - The batch ID
+ * @param {Object} batch - The batch state object
+ * @returns {boolean} Whether the update succeeded
+ */
+function safeBatchUpdate(batchId, batch) {
+  const scriptProperties = PropertiesService.getScriptProperties();
+  const key = CACHE_PROPERTY_PREFIX + batchId;
+  
+  try {
+    scriptProperties.setProperty(key, JSON.stringify(batch));
+    return true;
+  } catch (e) {
+    const errorMsg = e.message.toLowerCase();
+    if (errorMsg.includes("quota") || errorMsg.includes("storage") || errorMsg.includes("exceeded")) {
+      console.log("Storage full - attempting emergency cleanup");
+      cleanupStaleBatches();
+      
+      try {
+        scriptProperties.setProperty(key, JSON.stringify(batch));
+        return true;
+      } catch (e2) {
+        console.log("Still cannot save after cleanup - truncating results to keep essential data");
+        // Keep only the most recent results and errors
+        const truncatedBatch = {
+          ...batch,
+          results: batch.results.slice(-10),
+          errors: batch.errors.slice(-5),
+          files: [] // Don't need files anymore, they've been processed
+        };
+        try {
+          scriptProperties.setProperty(key, JSON.stringify(truncatedBatch));
+          return true;
+        } catch (e3) {
+          console.log("Cannot save even truncated batch: " + e3.message);
+          return false;
+        }
+      }
+    }
+    throw e;
   }
 }
 
@@ -118,18 +292,36 @@ function handleSubmitBatch(payload) {
   const { files, accessToken, geminiApiKey, geminiModel, prompt, contextCacheId } = payload;
   
   try {
+    // Proactively cleanup stale data before starting new batch
+    cleanupStaleBatches();
+    
     // Generate a unique batch ID
     const batchId = `batch_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
-    // Get prompt from cache if cacheId provided
+    // Get cache info if cacheId provided
     let effectivePrompt = prompt;
+    let geminiCacheName = null;
+    let usesGeminiCache = false;
+    
     if (contextCacheId) {
       const scriptProperties = PropertiesService.getScriptProperties();
       const cachedData = scriptProperties.getProperty(CACHE_PROPERTY_PREFIX + contextCacheId);
       if (cachedData) {
         const cache = JSON.parse(cachedData);
         if (new Date(cache.expiresAt) > new Date()) {
-          effectivePrompt = cache.prompt;
+          if (cache.usesGeminiCache && cache.geminiCacheName) {
+            // Use Gemini's cached content - no need to send prompt
+            geminiCacheName = cache.geminiCacheName;
+            usesGeminiCache = true;
+            effectivePrompt = null; // Don't need prompt when using cache
+            console.log(`Using Gemini cache: ${geminiCacheName}`);
+          } else if (cache.prompt) {
+            // Fall back to local cache (prompt stored locally)
+            effectivePrompt = cache.prompt;
+            console.log(`Using local cache: ${contextCacheId}`);
+          }
+        } else {
+          console.log(`Cache expired: ${contextCacheId}`);
         }
       }
     }
@@ -149,7 +341,9 @@ function handleSubmitBatch(payload) {
       accessToken: accessToken,
       geminiApiKey: geminiApiKey,
       geminiModel: geminiModel,
-      prompt: effectivePrompt
+      prompt: effectivePrompt,
+      geminiCacheName: geminiCacheName,
+      usesGeminiCache: usesGeminiCache
     };
     
     // Store initial batch state
@@ -171,7 +365,8 @@ function handleSubmitBatch(payload) {
       batchId: batchId,
       contextCacheId: contextCacheId,
       totalFiles: files.length,
-      submittedAt: batchState.startedAt
+      submittedAt: batchState.startedAt,
+      usesGeminiCache: usesGeminiCache
     };
     
   } catch (error) {
@@ -248,8 +443,8 @@ function processBatchSync(batchId) {
       }
     });
     
-    // Update batch state after each chunk
-    scriptProperties.setProperty(CACHE_PROPERTY_PREFIX + batchId, JSON.stringify(batch));
+    // Update batch state after each chunk using safe update
+    safeBatchUpdate(batchId, batch);
   }
   
   // Mark batch as complete
@@ -257,7 +452,7 @@ function processBatchSync(batchId) {
     ? (batch.completedFiles > 0 ? "PartiallyCompleted" : "Failed")
     : "Completed";
   batch.completedAt = new Date().toISOString();
-  scriptProperties.setProperty(CACHE_PROPERTY_PREFIX + batchId, JSON.stringify(batch));
+  safeBatchUpdate(batchId, batch);
 }
 
 /**
@@ -299,6 +494,7 @@ function continueBatchProcessing() {
 
 /**
  * Create a Gemini API request for a file
+ * Uses cachedContent if available, otherwise sends inline prompt
  */
 function createGeminiRequest(file, batch) {
   // Fetch file content from Google Drive
@@ -306,22 +502,45 @@ function createGeminiRequest(file, batch) {
   
   const url = `${GEMINI_API_BASE}/models/${batch.geminiModel}:generateContent?key=${batch.geminiApiKey}`;
   
-  const requestBody = {
-    contents: [{
-      parts: [
-        { text: batch.prompt },
-        {
+  let requestBody;
+  
+  if (batch.usesGeminiCache && batch.geminiCacheName) {
+    // Use cached content - significantly reduces token usage
+    // The cache contains the system instruction/prompt
+    requestBody = {
+      cachedContent: batch.geminiCacheName,
+      contents: [{
+        role: "user",
+        parts: [{
           inline_data: {
             mime_type: "application/pdf",
-            data: fileContent // Base64 encoded
+            data: fileContent
           }
-        }
-      ]
-    }],
-    generationConfig: {
-      responseMimeType: "application/json"
-    }
-  };
+        }]
+      }],
+      generationConfig: {
+        responseMimeType: "application/json"
+      }
+    };
+  } else {
+    // Fall back to inline prompt (full tokens charged)
+    requestBody = {
+      contents: [{
+        parts: [
+          { text: batch.prompt },
+          {
+            inline_data: {
+              mime_type: "application/pdf",
+              data: fileContent
+            }
+          }
+        ]
+      }],
+      generationConfig: {
+        responseMimeType: "application/json"
+      }
+    };
+  }
   
   return {
     url: url,
@@ -440,6 +659,106 @@ function handleGetResults(payload) {
       batchId: batchId,
       error: `Failed to get results: ${error.message}`
     };
+  }
+}
+
+/**
+ * Cleanup batch data from storage after processing is complete
+ * Removes batch state, local cache, and Gemini server-side cache
+ */
+function handleCleanupBatch(payload) {
+  const { batchId, contextCacheId, geminiApiKey } = payload;
+  
+  try {
+    const scriptProperties = PropertiesService.getScriptProperties();
+    let cleanedItems = [];
+    let warnings = [];
+    
+    // Delete batch data
+    if (batchId) {
+      const batchKey = CACHE_PROPERTY_PREFIX + batchId;
+      if (scriptProperties.getProperty(batchKey)) {
+        scriptProperties.deleteProperty(batchKey);
+        cleanedItems.push(`batch:${batchId}`);
+      }
+    }
+    
+    // Delete context cache (both local and Gemini-side)
+    if (contextCacheId) {
+      const cacheKey = CACHE_PROPERTY_PREFIX + contextCacheId;
+      const cacheData = scriptProperties.getProperty(cacheKey);
+      
+      if (cacheData) {
+        const cache = JSON.parse(cacheData);
+        
+        // If this was a Gemini cache, delete it from Gemini's servers
+        if (cache.usesGeminiCache && cache.geminiCacheName && geminiApiKey) {
+          try {
+            const deleteResult = deleteGeminiCache(cache.geminiCacheName, geminiApiKey);
+            if (deleteResult.success) {
+              cleanedItems.push(`gemini-cache:${cache.geminiCacheName}`);
+            } else {
+              warnings.push(`Failed to delete Gemini cache: ${deleteResult.error}`);
+            }
+          } catch (err) {
+            warnings.push(`Error deleting Gemini cache: ${err.message}`);
+          }
+        }
+        
+        // Delete local cache reference
+        scriptProperties.deleteProperty(cacheKey);
+        cleanedItems.push(`local-cache:${contextCacheId}`);
+      }
+    }
+    
+    return {
+      success: true,
+      cleanedItems: cleanedItems,
+      warnings: warnings.length > 0 ? warnings : undefined,
+      message: cleanedItems.length > 0 
+        ? `Cleaned up ${cleanedItems.length} item(s) from storage`
+        : "No items found to clean up"
+    };
+    
+  } catch (error) {
+    return {
+      success: false,
+      error: `Failed to cleanup batch: ${error.message}`
+    };
+  }
+}
+
+/**
+ * Delete a cached content from Gemini's servers
+ * @param {string} cacheName - The full cache name (e.g., "cachedContents/abc123")
+ * @param {string} geminiApiKey - API key for authentication
+ * @returns {Object} Result with success/error
+ */
+function deleteGeminiCache(cacheName, geminiApiKey) {
+  try {
+    const url = `${GEMINI_API_BASE}/${cacheName}?key=${geminiApiKey}`;
+    
+    const response = UrlFetchApp.fetch(url, {
+      method: "delete",
+      muteHttpExceptions: true
+    });
+    
+    const responseCode = response.getResponseCode();
+    
+    if (responseCode === 200 || responseCode === 204) {
+      console.log(`Successfully deleted Gemini cache: ${cacheName}`);
+      return { success: true };
+    } else if (responseCode === 404) {
+      // Cache already expired or deleted - not an error
+      console.log(`Gemini cache already gone (404): ${cacheName}`);
+      return { success: true, alreadyDeleted: true };
+    } else {
+      const errorText = response.getContentText();
+      console.log(`Failed to delete Gemini cache (${responseCode}): ${errorText}`);
+      return { success: false, error: `HTTP ${responseCode}: ${errorText.substring(0, 100)}` };
+    }
+  } catch (error) {
+    return { success: false, error: error.message };
   }
 }
 

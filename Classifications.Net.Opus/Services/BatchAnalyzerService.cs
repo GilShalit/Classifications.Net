@@ -46,6 +46,15 @@ public interface IBatchAnalyzerService
         string scriptUrl);
     
     /// <summary>
+    /// Cleans up batch data from storage after processing is complete
+    /// </summary>
+    Task<BatchCleanupResponse> CleanupBatchAsync(
+        string batchId,
+        string? contextCacheId,
+        string? geminiApiKey,
+        string scriptUrl);
+    
+    /// <summary>
     /// Parses batch results into DocumentResult and DocumentError lists
     /// </summary>
     (List<DocumentResult> Results, List<DocumentError> Errors) ParseBatchResults(
@@ -217,6 +226,41 @@ public class BatchAnalyzerService : IBatchAnalyzerService
                 Success = false,
                 BatchId = batchId,
                 Error = $"Exception fetching batch results: {ex.Message}"
+            };
+        }
+    }
+
+    public async Task<BatchCleanupResponse> CleanupBatchAsync(
+        string batchId,
+        string? contextCacheId,
+        string? geminiApiKey,
+        string scriptUrl)
+    {
+        try
+        {
+            var payload = new
+            {
+                action = "cleanupBatch",
+                batchId = batchId,
+                contextCacheId = contextCacheId,
+                geminiApiKey = geminiApiKey
+            };
+
+            var response = await _jsRuntime.InvokeAsync<JsonElement>("callBatchAppsScript", scriptUrl, payload);
+            var result = JsonSerializer.Deserialize<BatchCleanupResponse>(response, _jsonOptions);
+            
+            return result ?? new BatchCleanupResponse
+            {
+                Success = false,
+                Error = "Failed to parse cleanup response"
+            };
+        }
+        catch (Exception ex)
+        {
+            return new BatchCleanupResponse
+            {
+                Success = false,
+                Error = $"Exception cleaning up batch: {ex.Message}"
             };
         }
     }

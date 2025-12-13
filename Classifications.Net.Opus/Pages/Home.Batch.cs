@@ -127,11 +127,31 @@ public partial class Home
                 ? PromptGenerator.GeneratePrompt(currentSchema) 
                 : throw new InvalidOperationException("No analysis schema loaded");
 
+            // Initialize batch state early so progress panel shows immediately
+            batchState = new BatchProcessingState
+            {
+                IsActive = true,
+                BatchId = null, // Will be set after submission
+                ContextCacheId = null,
+                UsesGeminiCache = false,
+                SubmittedAt = DateTime.UtcNow,
+                Status = new BatchJobStatus
+                {
+                    BatchId = "pending",
+                    State = BatchJobState.Processing,
+                    TotalFiles = validFiles.Count,
+                    CompletedFiles = 0
+                }
+            };
+
             currentFileName = "Submitting batch...";
             StateHasChanged();
 
             // Create context cache if enabled
             string? contextCacheId = null;
+            bool usesGeminiCache = false;
+            string? cacheFallbackReason = null;
+            
             if (settings.UseContextCaching)
             {
                 currentFileName = "Creating context cache...";
@@ -147,6 +167,27 @@ public partial class Home
                 if (cacheResponse.Success)
                 {
                     contextCacheId = cacheResponse.CacheId;
+                    usesGeminiCache = cacheResponse.UsesGeminiCache;
+                    cacheFallbackReason = cacheResponse.FallbackReason;
+                    
+                    // Update batch state with cache info
+                    batchState.ContextCacheId = contextCacheId;
+                    batchState.UsesGeminiCache = usesGeminiCache;
+                    batchState.CacheFallbackReason = cacheFallbackReason;
+                    
+                    // Log cache status
+                    if (!cacheResponse.UsesGeminiCache && !string.IsNullOrEmpty(cacheResponse.FallbackReason))
+                    {
+                        Console.WriteLine($"Gemini context caching not available, using local cache. Reason: {cacheResponse.FallbackReason}");
+                    }
+                    else if (cacheResponse.UsesGeminiCache)
+                    {
+                        Console.WriteLine($"Using Gemini server-side cache: {cacheResponse.GeminiCacheName}");
+                    }
+                }
+                else
+                {
+                    Console.WriteLine($"Cache creation failed: {cacheResponse.Error}");
                 }
             }
 
@@ -166,23 +207,14 @@ public partial class Home
             {
                 authError = $"Batch submission failed: {batchResponse.Error}";
                 isProcessing = false;
+                batchState = null;
                 StateHasChanged();
                 return;
             }
 
-            batchState = new BatchProcessingState
-            {
-                IsActive = true,
-                BatchId = batchResponse.BatchId,
-                ContextCacheId = contextCacheId,
-                SubmittedAt = DateTime.UtcNow,
-                Status = new BatchJobStatus
-                {
-                    BatchId = batchResponse.BatchId!,
-                    State = BatchJobState.Processing,
-                    TotalFiles = batchResponse.TotalFiles
-                }
-            };
+            // Update batch state with actual batch ID
+            batchState.BatchId = batchResponse.BatchId;
+            batchState.Status!.BatchId = batchResponse.BatchId!;
 
             currentFileName = $"Batch submitted. Polling for results...";
             StateHasChanged();
@@ -286,6 +318,21 @@ public partial class Home
             foreach (var error in documentErrors)
             {
                 fileProgressList.Add(new FileProgress(error.FileName, null, false, false));
+            }
+
+            // Cleanup batch data from storage (including Gemini server-side cache)
+            currentFileName = "Cleaning up batch storage...";
+            await InvokeAsync(StateHasChanged);
+            
+            var cleanupResult = await BatchAnalyzerService.CleanupBatchAsync(
+                batchState.BatchId,
+                batchState.ContextCacheId,
+                settings.GeminiApiKey,
+                settings.GoogleAppsScriptBatchUrl);
+            
+            if (!cleanupResult.Success)
+            {
+                Console.WriteLine($"Batch cleanup warning: {cleanupResult.Error}");
             }
 
             batchState = null;

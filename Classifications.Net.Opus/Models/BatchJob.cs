@@ -239,8 +239,51 @@ public class ContextCacheResponse
     [JsonPropertyName("cacheId")]
     public string? CacheId { get; set; }
     
+    /// <summary>
+    /// The Gemini server-side cache name (e.g., "cachedContents/abc123")
+    /// Only populated when using Gemini's context caching API
+    /// </summary>
+    [JsonPropertyName("geminiCacheName")]
+    public string? GeminiCacheName { get; set; }
+    
     [JsonPropertyName("expiresAt")]
     public DateTime? ExpiresAt { get; set; }
+    
+    /// <summary>
+    /// Whether this cache uses Gemini's server-side caching (true) or local fallback (false)
+    /// </summary>
+    [JsonPropertyName("usesGeminiCache")]
+    public bool UsesGeminiCache { get; set; }
+    
+    /// <summary>
+    /// If Gemini caching failed and we fell back to local cache, this contains the reason/error
+    /// </summary>
+    [JsonPropertyName("fallbackReason")]
+    public string? FallbackReason { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Response from batch cleanup operation
+/// </summary>
+public class BatchCleanupResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("cleanedItems")]
+    public List<string> CleanedItems { get; set; } = new();
+    
+    /// <summary>
+    /// Non-fatal warnings during cleanup (e.g., Gemini cache already expired)
+    /// </summary>
+    [JsonPropertyName("warnings")]
+    public List<string>? Warnings { get; set; }
+    
+    [JsonPropertyName("message")]
+    public string? Message { get; set; }
     
     [JsonPropertyName("error")]
     public string? Error { get; set; }
@@ -265,6 +308,16 @@ public class BatchProcessingState
     /// Context cache ID for the current batch
     /// </summary>
     public string? ContextCacheId { get; set; }
+    
+    /// <summary>
+    /// Whether Gemini's server-side caching is being used (reduces token costs)
+    /// </summary>
+    public bool UsesGeminiCache { get; set; }
+    
+    /// <summary>
+    /// If Gemini caching wasn't available, the reason why (for diagnostics)
+    /// </summary>
+    public string? CacheFallbackReason { get; set; }
     
     /// <summary>
     /// Current status of the batch job
