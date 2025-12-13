@@ -125,6 +125,7 @@
         </div>
     }
 
+    
     <!-- Statistics -->
     <StatisticsCard
         TotalFiles="totalFiles"
@@ -144,40 +145,10 @@
         IsExpandedChanged="@((value) => progressExpanded = value)" />
 
     <!-- Errors -->
-    @if (errors.Count > 0)
-    {
-        <div class="card mb-4 fade-in">
-            <div class="card-header bg-light text-danger d-flex justify-content-between align-items-center">
-                <strong>Failed Documents (@errors.Count)</strong>
-                @if (!isProcessing)
-                {
-                    <button class="btn btn-warning btn-sm" @onclick="() => StartAnalysis(isRetry: true)">
-                        Retry Failed (@errors.Count)
-                    </button>
-                }
-            </div>
-            <div class="card-body">
-                @foreach (var error in errors)
-                {
-                    <div class="error-item">
-                        <div class="file-name">@error.FileName</div>
-                        <div class="error-message">@error.Error</div>
-                        @if (!string.IsNullOrEmpty(error.RawResponse))
-                        {
-                            <details class="mt-2">
-                                <summary class="text-muted" style="cursor: pointer; font-size: 0.85em;">
-                                    View Raw Response
-                                </summary>
-                                <div class="json-display mt-2" style="max-height: 300px; overflow: auto;">
-                                    <pre style="white-space: pre-wrap; word-break: break-all;">@error.RawResponse</pre>
-                                </div>
-                            </details>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
-    }
+    <ErrorsPanel 
+        Errors="errors"
+        IsProcessing="isProcessing"
+        OnRetryFailed="@(() => StartAnalysis(isRetry: true))" />
 
     <!-- Results -->
     <ResultsDisplayComponent 
