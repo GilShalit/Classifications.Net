@@ -8,7 +8,13 @@ public class AppSettings
     public string GoogleClientId { get; set; } = string.Empty;
     public string GeminiApiKey { get; set; } = string.Empty;
     public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    
+    [Obsolete("Use GoogleAppsScriptSequentialUrl or GoogleAppsScriptBatchUrl instead")]
     public string GoogleAppsScriptUrl { get; set; } = string.Empty;
+    
+    public string GoogleAppsScriptSequentialUrl { get; set; } = string.Empty;
+    public string GoogleAppsScriptBatchUrl { get; set; } = string.Empty;
+    
     public string DriveFolderId { get; set; } = string.Empty;
     public string RootFolderId { get; set; } = string.Empty;
     public int MaxFilesToProcess { get; set; } = 5;

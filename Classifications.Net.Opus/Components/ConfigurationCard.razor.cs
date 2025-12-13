@@ -18,15 +18,34 @@ public partial class ConfigurationCard
     [Parameter] public EventCallback<string> OnError { get; set; }
 
     private bool settingsSaved = false;
-    private string? apiVersion;
-    private bool isCheckingApiVersion = false;
+    private string? sequentialApiVersion;
+    private string? batchApiVersion;
+    private bool isCheckingSequentialApiVersion = false;
+    private bool isCheckingBatchApiVersion = false;
 
     protected override async Task OnInitializedAsync()
     {
-        // Check API version on initialization if URL is already set
+        // Migrate old single URL to separate URLs if needed
         if (!string.IsNullOrEmpty(Settings.GoogleAppsScriptUrl))
         {
-            _ = CheckApiVersion();
+            if (string.IsNullOrEmpty(Settings.GoogleAppsScriptSequentialUrl))
+            {
+                Settings.GoogleAppsScriptSequentialUrl = Settings.GoogleAppsScriptUrl;
+            }
+            if (string.IsNullOrEmpty(Settings.GoogleAppsScriptBatchUrl))
+            {
+                Settings.GoogleAppsScriptBatchUrl = Settings.GoogleAppsScriptUrl;
+            }
+        }
+
+        // Check API versions on initialization if URLs are already set
+        if (!string.IsNullOrEmpty(Settings.GoogleAppsScriptSequentialUrl))
+        {
+            _ = CheckSequentialApiVersion();
+        }
+        if (!string.IsNullOrEmpty(Settings.GoogleAppsScriptBatchUrl))
+        {
+            _ = CheckBatchApiVersion();
         }
     }
 
@@ -43,8 +62,9 @@ public partial class ConfigurationCard
                 await AuthService.InitializeAsync(Settings.GoogleClientId);
             }
             
-            // Check API version
-            _ = CheckApiVersion();
+            // Check API versions
+            _ = CheckSequentialApiVersion();
+            _ = CheckBatchApiVersion();
             
             // Hide the saved message after 2 seconds
             _ = Task.Delay(2000).ContinueWith(_ =>
@@ -65,40 +85,78 @@ public partial class ConfigurationCard
         await IsExpandedChanged.InvokeAsync(IsExpanded);
     }
 
-    private async Task CheckApiVersion()
+    private async Task CheckSequentialApiVersion()
     {
-        if (string.IsNullOrEmpty(Settings.GoogleAppsScriptUrl))
+        if (string.IsNullOrEmpty(Settings.GoogleAppsScriptSequentialUrl))
         {
-            apiVersion = null;
+            sequentialApiVersion = null;
             return;
         }
 
-        isCheckingApiVersion = true;
+        isCheckingSequentialApiVersion = true;
         StateHasChanged();
 
         try
         {
-            var response = await JS.InvokeAsync<JsonElement>("fetchApiVersion", Settings.GoogleAppsScriptUrl);
+            var response = await JS.InvokeAsync<JsonElement>("fetchApiVersion", Settings.GoogleAppsScriptSequentialUrl);
             
             if (response.TryGetProperty("success", out var success) && success.GetBoolean())
             {
                 if (response.TryGetProperty("version", out var version))
                 {
-                    apiVersion = version.GetString();
+                    sequentialApiVersion = version.GetString();
                 }
             }
             else
             {
-                apiVersion = "error";
+                sequentialApiVersion = "error";
             }
         }
         catch
         {
-            apiVersion = "unavailable";
+            sequentialApiVersion = "unavailable";
         }
         finally
         {
-            isCheckingApiVersion = false;
+            isCheckingSequentialApiVersion = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CheckBatchApiVersion()
+    {
+        if (string.IsNullOrEmpty(Settings.GoogleAppsScriptBatchUrl))
+        {
+            batchApiVersion = null;
+            return;
+        }
+
+        isCheckingBatchApiVersion = true;
+        StateHasChanged();
+
+        try
+        {
+            var response = await JS.InvokeAsync<JsonElement>("fetchApiVersion", Settings.GoogleAppsScriptBatchUrl);
+            
+            if (response.TryGetProperty("success", out var success) && success.GetBoolean())
+            {
+                if (response.TryGetProperty("version", out var version))
+                {
+                    batchApiVersion = version.GetString();
+                }
+            }
+            else
+            {
+                batchApiVersion = "error";
+            }
+        }
+        catch
+        {
+            batchApiVersion = "unavailable";
+        }
+        finally
+        {
+            isCheckingBatchApiVersion = false;
             StateHasChanged();
         }
     }

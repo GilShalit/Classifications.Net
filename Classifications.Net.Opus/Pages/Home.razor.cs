@@ -55,7 +55,9 @@ public partial class Home : IDisposable
 
     private bool CanStartAnalysis => 
         AuthService.IsAuthenticated &&
-        !string.IsNullOrEmpty(settings.GoogleAppsScriptUrl) &&
+        (settings.UseBatchProcessing 
+            ? !string.IsNullOrEmpty(settings.GoogleAppsScriptBatchUrl) 
+            : !string.IsNullOrEmpty(settings.GoogleAppsScriptSequentialUrl)) &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
         !string.IsNullOrEmpty(settings.DriveFolderId) &&
         currentSchema != null;
@@ -275,7 +277,7 @@ public partial class Home : IDisposable
                     AuthService.CurrentToken!.AccessToken,
                     settings.GeminiApiKey,
                     settings.GeminiModel,
-                    settings.GoogleAppsScriptUrl,
+                    settings.GoogleAppsScriptSequentialUrl,
                     prompt);
 
                 var duration = DateTime.UtcNow - currentFileStartTime.Value;

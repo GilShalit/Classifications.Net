@@ -141,7 +141,7 @@ public partial class Home
                     prompt,
                     settings.GeminiApiKey,
                     settings.GeminiModel,
-                    settings.GoogleAppsScriptUrl,
+                    settings.GoogleAppsScriptBatchUrl,
                     settings.ContextCacheTtlSeconds);
 
                 if (cacheResponse.Success)
@@ -158,7 +158,7 @@ public partial class Home
                 AuthService.CurrentToken!.AccessToken,
                 settings.GeminiApiKey,
                 settings.GeminiModel,
-                settings.GoogleAppsScriptUrl,
+                settings.GoogleAppsScriptBatchUrl,
                 prompt,
                 contextCacheId);
 
@@ -190,7 +190,7 @@ public partial class Home
             dotNetRef ??= DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("startBatchPolling", 
                 batchResponse.BatchId, 
-                settings.GoogleAppsScriptUrl, 
+                settings.GoogleAppsScriptBatchUrl, 
                 settings.BatchPollingIntervalMs,
                 dotNetRef);
 
@@ -260,7 +260,7 @@ public partial class Home
 
             var batchResults = await BatchAnalyzerService.GetBatchResultsAsync(
                 batchState.BatchId,
-                settings.GoogleAppsScriptUrl);
+                settings.GoogleAppsScriptBatchUrl);
 
             if (!batchResults.Success)
             {
