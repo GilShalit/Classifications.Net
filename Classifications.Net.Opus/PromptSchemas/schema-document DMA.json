@@ -990,6 +990,7 @@
   },
   "rules": [
     "Skip the first page entirely when analyzing the document.",
+    "With newspaper clippings, focus only on the main article and ignore ads and side articles.",
     "For languages, only use values from this list: English, French, Hebrew, Yiddish, German, Other, Unspecified.",
     "For dates, use ONLY these formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not guess or fill in unknown parts.",
     "Order multiple items by prominence (most prominent/important first) unless otherwise specified.",
