@@ -21,23 +21,15 @@
     <ConfigurationCard 
         Settings="settings"
         IsExpanded="settingsExpanded"
-        IsSaved="settingsSaved"
-        ApiVersion="@apiVersion"
-        IsCheckingApiVersion="isCheckingApiVersion"
-        OnToggle="ToggleSettings"
-        OnSave="SaveSettings"
-        OnCheckApiVersion="CheckApiVersion" />
+        IsExpandedChanged="@((value) => settingsExpanded = value)"
+        OnError="@((error) => authError = error)" />
 
     <!-- Schema Configuration Card -->
     <SchemaConfigCard
         Schema="currentSchema"
+        SchemaChanged="@((schema) => currentSchema = schema)"
         IsExpanded="schemaExpanded"
-        Message="@schemaMessage"
-        IsMessageError="schemaMessageIsError"
-        GeneratedPrompt="@(currentSchema != null ? PromptGenerator.GeneratePrompt(currentSchema) : "No schema loaded")"
-        OnToggle="ToggleSchemaSettings"
-        OnExport="ExportSchema"
-        OnImport="ImportSchema" />
+        IsExpandedChanged="@((value) => schemaExpanded = value)" />
 
     <!-- Authentication & Control -->
     <div class="card mb-4 fade-in" style="animation-delay: 0.1s">

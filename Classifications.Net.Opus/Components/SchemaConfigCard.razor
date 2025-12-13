@@ -31,9 +31,9 @@
                     <InputFile OnChange="HandleImport" accept=".json" style="display: none;" />
                 </label>
             </div>
-            @if (!string.IsNullOrEmpty(Message))
+            @if (!string.IsNullOrEmpty(schemaMessage))
             {
-                <div class="mt-2 @(IsMessageError ? "text-danger" : "text-success")">@Message</div>
+                <div class="mt-2 @(schemaMessageIsError ? "text-danger" : "text-success")">@schemaMessage</div>
             }
             
             <!-- Preview generated prompt -->
@@ -46,19 +46,3 @@
         </div>
     }
 </div>
-
-@code {
-    [Parameter] public AnalysisSchema? Schema { get; set; }
-    [Parameter] public bool IsExpanded { get; set; }
-    [Parameter] public string? Message { get; set; }
-    [Parameter] public bool IsMessageError { get; set; }
-    [Parameter] public string GeneratedPrompt { get; set; } = "No schema loaded";
-    [Parameter] public EventCallback OnToggle { get; set; }
-    [Parameter] public EventCallback OnExport { get; set; }
-    [Parameter] public EventCallback<InputFileChangeEventArgs> OnImport { get; set; }
-
-    private async Task HandleImport(InputFileChangeEventArgs e)
-    {
-        await OnImport.InvokeAsync(e);
-    }
-}

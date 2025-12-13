@@ -36,7 +36,6 @@ public partial class Home : IDisposable
     private List<FileProgress> fileProgressList = new();
     
     private bool settingsExpanded = true;
-    private bool settingsSaved = false;
     private bool isSigningIn = false;
     private bool isProcessing = false;
     private ViewMode viewMode = ViewMode.Formatted;
@@ -45,16 +44,10 @@ public partial class Home : IDisposable
     // Schema-related state
     private AnalysisSchema? currentSchema;
     private bool schemaExpanded = false;
-    private string? schemaMessage;
-    private bool schemaMessageIsError = false;
 
     // Import results state
     private string? importResultsMessage;
     private bool importResultsMessageIsError = false;
-
-    // API version state
-    private string? apiVersion;
-    private bool isCheckingApiVersion = false;
 
     private enum ViewMode { Formatted, RawJson, RawCsv }
     
@@ -88,9 +81,6 @@ public partial class Home : IDisposable
         {
             settings = storedSettings;
             settingsExpanded = false; // Collapse if settings already exist
-            
-            // Check API version in background
-            _ = CheckApiVersion();
         }
 
         // Load schema from localStorage only
@@ -98,8 +88,6 @@ public partial class Home : IDisposable
         if (currentSchema == null)
         {
             schemaExpanded = true;
-            schemaMessage = "No schema found. Import a schema to begin.";
-            schemaMessageIsError = true;
         }
 
         // Initialize Google Auth if client ID exists
@@ -115,78 +103,6 @@ public partial class Home : IDisposable
     private void OnAuthStateChanged(GoogleAuthToken? token)
     {
         InvokeAsync(StateHasChanged);
-    }
-
-    private async Task SaveSettings()
-    {
-        try
-        {
-            await LocalStorage.SetItemAsync("app_settings", settings);
-            settingsSaved = true;
-            
-            // Re-initialize auth if client ID changed
-            if (!string.IsNullOrEmpty(settings.GoogleClientId))
-            {
-                await AuthService.InitializeAsync(settings.GoogleClientId);
-            }
-            
-            // Check API version
-            _ = CheckApiVersion();
-            
-            // Hide the saved message after 2 seconds
-            _ = Task.Delay(2000).ContinueWith(_ =>
-            {
-                settingsSaved = false;
-                InvokeAsync(StateHasChanged);
-            });
-        }
-        catch (Exception ex)
-        {
-            authError = $"Failed to save settings: {ex.Message}";
-        }
-    }
-
-    private void ToggleSettings()
-    {
-        settingsExpanded = !settingsExpanded;
-    }
-
-    private async Task CheckApiVersion()
-    {
-        if (string.IsNullOrEmpty(settings.GoogleAppsScriptUrl))
-        {
-            apiVersion = null;
-            return;
-        }
-
-        isCheckingApiVersion = true;
-        StateHasChanged();
-
-        try
-        {
-            var response = await JS.InvokeAsync<JsonElement>("fetchApiVersion", settings.GoogleAppsScriptUrl);
-            
-            if (response.TryGetProperty("success", out var success) && success.GetBoolean())
-            {
-                if (response.TryGetProperty("version", out var version))
-                {
-                    apiVersion = version.GetString();
-                }
-            }
-            else
-            {
-                apiVersion = "error";
-            }
-        }
-        catch
-        {
-            apiVersion = "unavailable";
-        }
-        finally
-        {
-            isCheckingApiVersion = false;
-            StateHasChanged();
-        }
     }
 
     private async Task SignIn()
@@ -225,83 +141,6 @@ public partial class Home : IDisposable
     private async Task SignOut()
     {
         await AuthService.SignOutAsync();
-    }
-
-    private void ToggleSchemaSettings()
-    {
-        schemaExpanded = !schemaExpanded;
-    }
-
-    private async Task ExportSchema()
-    {
-        if (currentSchema == null) return;
-        
-        try
-        {
-            var json = SchemaStorage.ExportToJson(currentSchema);
-            var fileName = $"schema-{currentSchema.Name.ToLower().Replace(" ", "-")}-{DateTime.Now:yyyy-MM-dd}.json";
-            
-            await JS.InvokeVoidAsync("downloadFile", fileName, json, "application/json");
-            
-            schemaMessage = "Schema exported successfully!";
-            schemaMessageIsError = false;
-        }
-        catch (InvalidOperationException ex)
-        {
-            schemaMessage = ex.Message;
-            schemaMessageIsError = true;
-        }
-        catch (Exception ex)
-        {
-            schemaMessage = $"Export failed: {ex.Message}";
-            schemaMessageIsError = true;
-        }
-        ClearSchemaMessageAfterDelay();
-    }
-
-    private async Task ImportSchema(InputFileChangeEventArgs e)
-    {
-        try
-        {
-            var file = e.File;
-            if (file == null) return;
-
-            using var stream = file.OpenReadStream();
-            using var reader = new System.IO.StreamReader(stream);
-            var json = await reader.ReadToEndAsync();
-
-            var importedSchema = SchemaStorage.ImportFromJson(json);
-            if (importedSchema == null)
-            {
-                schemaMessage = "Failed to parse schema file. Please ensure it's valid JSON.";
-                schemaMessageIsError = true;
-                ClearSchemaMessageAfterDelay();
-                return;
-            }
-
-            currentSchema = importedSchema;
-            await SchemaStorage.SaveSchemaAsync(currentSchema);
-            schemaExpanded = false;
-            
-            schemaMessage = $"Schema '{currentSchema.Name}' imported successfully!";
-            schemaMessageIsError = false;
-            ClearSchemaMessageAfterDelay();
-        }
-        catch (Exception ex)
-        {
-            schemaMessage = $"Error importing schema: {ex.Message}";
-            schemaMessageIsError = true;
-            ClearSchemaMessageAfterDelay();
-        }
-    }
-
-    private void ClearSchemaMessageAfterDelay()
-    {
-        _ = Task.Delay(3000).ContinueWith(_ =>
-        {
-            schemaMessage = null;
-            InvokeAsync(StateHasChanged);
-        });
     }
 
     private async Task StartAnalysis(bool isRetry = false)
