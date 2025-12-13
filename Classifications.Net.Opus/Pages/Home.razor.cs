@@ -344,12 +344,7 @@ public partial class Home : IDisposable
         StateHasChanged();
     }
 
-    private static string FormatDuration(TimeSpan duration) => TimeFormatter.FormatDuration(duration);
-
     private static string FormatElapsedTime(TimeSpan elapsed) => TimeFormatter.FormatElapsedTime(elapsed);
-
-    private string GetEstimatedCompletion() => 
-        TimeFormatter.GetEstimatedCompletion(processedCount + errors.Count, totalFiles, elapsedTime);
 
     public void Dispose()
     {
