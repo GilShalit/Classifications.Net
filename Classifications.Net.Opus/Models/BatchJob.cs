@@ -116,6 +116,24 @@ public class BatchJobStatus
     public DateTime? CompletedAt { get; set; }
     
     /// <summary>
+    /// Indicates if a storage quota error occurred during processing
+    /// </summary>
+    [JsonPropertyName("storageQuotaError")]
+    public bool StorageQuotaError { get; set; }
+    
+    /// <summary>
+    /// Details about the storage error if one occurred
+    /// </summary>
+    [JsonPropertyName("storageErrorDetails")]
+    public string? StorageErrorDetails { get; set; }
+    
+    /// <summary>
+    /// Number of items cleaned up during incremental cleanup operations
+    /// </summary>
+    [JsonPropertyName("cleanupCount")]
+    public int CleanupCount { get; set; }
+    
+    /// <summary>
     /// Progress percentage (0-100)
     /// </summary>
     public int ProgressPercent => TotalFiles > 0 

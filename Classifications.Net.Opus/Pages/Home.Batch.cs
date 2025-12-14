@@ -257,6 +257,25 @@ public partial class Home
             processedCount = status.CompletedFiles;
             currentFileName = $"Batch processing: {status.CompletedFiles}/{status.TotalFiles} files ({status.ProgressPercent}%)";
 
+            // Check for storage quota error
+            if (status.StorageQuotaError)
+            {
+                Console.WriteLine($"Storage quota error detected: {status.StorageErrorDetails}");
+                authError = $"Storage quota error: {status.StorageErrorDetails ?? "Google Apps Script storage limit exceeded"}. Processed {status.CompletedFiles}/{status.TotalFiles} files before failure.";
+                
+                // Stop polling
+                if (batchState.BatchId != null)
+                {
+                    await JS.InvokeVoidAsync("stopBatchPolling", batchState.BatchId);
+                }
+                
+                StopBatchTimeoutTimer();
+                isProcessing = false;
+                
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
             await InvokeAsync(StateHasChanged);
 
             if (status.State == BatchJobState.Completed || 

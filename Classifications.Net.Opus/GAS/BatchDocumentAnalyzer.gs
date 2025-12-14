@@ -15,10 +15,20 @@
  * based on the actual Gemini Batch API when it becomes available.
  * Currently, this implements a simulated batch processing using parallel
  * requests since the Gemini Batch API may have different specifics.
+ * 
+ * IMPORTANT NOTE ON FILE ACCESS:
+ * This script uses a two-tier authorization strategy for accessing Drive files:
+ * 1. Primary: Uses the OAuth access token provided by the client application
+ * 2. Fallback: If the token fails (e.g., expired), falls back to the script's own authorization
+ * 
+ * For the fallback to work, the Google account that deploys this script must have
+ * read access to the files being analyzed. If users are analyzing files from their
+ * own private Drive that the deployer doesn't have access to, the fallback won't help
+ * and the client must re-authenticate before continuing.
  */
 
 // Configuration
-const API_VERSION = "2.0.0-batch";
+const API_VERSION = "2.1.0-batch";
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const MAX_CONCURRENT_REQUESTS = 10;
 const CACHE_PROPERTY_PREFIX = "batch_";
@@ -245,7 +255,7 @@ function cleanupStaleBatches() {
  * Safely update batch state with fallback if storage is full
  * @param {string} batchId - The batch ID
  * @param {Object} batch - The batch state object
- * @returns {boolean} Whether the update succeeded
+ * @returns {Object} Result with success flag and error details if failed
  */
 function safeBatchUpdate(batchId, batch) {
   const scriptProperties = PropertiesService.getScriptProperties();
@@ -253,34 +263,59 @@ function safeBatchUpdate(batchId, batch) {
   
   try {
     scriptProperties.setProperty(key, JSON.stringify(batch));
-    return true;
+    return { success: true };
   } catch (e) {
     const errorMsg = e.message.toLowerCase();
     if (errorMsg.includes("quota") || errorMsg.includes("storage") || errorMsg.includes("exceeded")) {
       console.log("Storage full - attempting emergency cleanup");
-      cleanupStaleBatches();
+      const cleanedCount = cleanupStaleBatches();
       
       try {
         scriptProperties.setProperty(key, JSON.stringify(batch));
-        return true;
+        return { success: true, cleanedCount: cleanedCount };
       } catch (e2) {
-        console.log("Still cannot save after cleanup - truncating results to keep essential data");
-        // Keep only the most recent results and errors
-        const truncatedBatch = {
-          ...batch,
-          results: batch.results.slice(-10),
-          errors: batch.errors.slice(-5),
-          files: [] // Don't need files anymore, they've been processed
+        console.log("Still cannot save after cleanup - storage quota exceeded");
+        
+        // Mark batch state as failed with storage error
+        batch.state = "Failed";
+        batch.storageQuotaError = true;
+        batch.storageErrorDetails = `Storage quota exceeded after cleaning ${cleanedCount} items. Cannot save batch state.`;
+        batch.completedAt = new Date().toISOString();
+        
+        // Try one more time with minimal state (just the error info)
+        const minimalBatch = {
+          batchId: batch.batchId,
+          state: "Failed",
+          storageQuotaError: true,
+          storageErrorDetails: batch.storageErrorDetails,
+          totalFiles: batch.totalFiles,
+          completedFiles: batch.completedFiles,
+          failedFiles: batch.failedFiles,
+          startedAt: batch.startedAt,
+          completedAt: batch.completedAt,
+          cleanupCount: cleanedCount
         };
+        
         try {
-          scriptProperties.setProperty(key, JSON.stringify(truncatedBatch));
-          return true;
+          scriptProperties.setProperty(key, JSON.stringify(minimalBatch));
+          return { 
+            success: false, 
+            storageError: true, 
+            errorDetails: batch.storageErrorDetails,
+            cleanedCount: cleanedCount
+          };
         } catch (e3) {
-          console.log("Cannot save even truncated batch: " + e3.message);
-          return false;
+          console.log("Cannot save even minimal batch state: " + e3.message);
+          return { 
+            success: false, 
+            storageError: true, 
+            errorDetails: "Critical: Cannot save any batch state due to storage quota",
+            cleanedCount: cleanedCount
+          };
         }
       }
     }
+    // Non-storage error - rethrow
     throw e;
   }
 }
@@ -390,11 +425,23 @@ function processBatchSync(batchId) {
   
   const batch = JSON.parse(batchData);
   
+  // Initialize cleanup counter
+  batch.cleanupCount = batch.cleanupCount || 0;
+  
   // Process files in parallel chunks
   const files = batch.files;
   const chunkSize = MAX_CONCURRENT_REQUESTS;
   
   for (let i = 0; i < files.length; i += chunkSize) {
+    // Incremental cleanup before each chunk to prevent storage issues
+    console.log(`Processing chunk ${Math.floor(i / chunkSize) + 1}/${Math.ceil(files.length / chunkSize)}`);
+    const cleanedInChunk = cleanupStaleBatches();
+    batch.cleanupCount += cleanedInChunk;
+    
+    if (cleanedInChunk > 0) {
+      console.log(`Cleaned up ${cleanedInChunk} stale entries before chunk, total cleanup: ${batch.cleanupCount}`);
+    }
+    
     const chunk = files.slice(i, i + chunkSize);
     const requests = chunk.map(file => createGeminiRequest(file, batch));
     
@@ -444,10 +491,23 @@ function processBatchSync(batchId) {
     });
     
     // Update batch state after each chunk using safe update
-    safeBatchUpdate(batchId, batch);
+    const updateResult = safeBatchUpdate(batchId, batch);
+    
+    // Check if storage error occurred
+    if (!updateResult.success && updateResult.storageError) {
+      console.log(`Storage quota error during chunk processing: ${updateResult.errorDetails}`);
+      
+      // Batch state has been marked as Failed with storage error details
+      // Stop processing remaining chunks
+      return;
+    }
+    
+    if (updateResult.cleanedCount) {
+      batch.cleanupCount += updateResult.cleanedCount;
+    }
   }
   
-  // Mark batch as complete
+  // Mark batch as complete (if we didn't hit storage error above)
   batch.state = batch.failedFiles > 0 
     ? (batch.completedFiles > 0 ? "PartiallyCompleted" : "Failed")
     : "Completed";
@@ -553,8 +613,41 @@ function createGeminiRequest(file, batch) {
 
 /**
  * Fetch file from Google Drive and return base64 encoded content
+ * Uses two-tier authorization: user token first, then script authorization as fallback
  */
 function fetchFileFromDrive(fileId, accessToken) {
+  // Try with user's access token first
+  try {
+    if (accessToken) {
+      return fetchFileWithToken(fileId, accessToken);
+    } else {
+      // No token provided, use script's own authorization
+      const file = DriveApp.getFileById(fileId);
+      return Utilities.base64Encode(file.getBlob().getBytes());
+    }
+  } catch (driveError) {
+    // If token failed (e.g., expired), try falling back to script's authorization
+    if (accessToken) {
+      try {
+        console.log(`Access token failed for file ${fileId} (${driveError.message}), falling back to script authorization`);
+        const file = DriveApp.getFileById(fileId);
+        return Utilities.base64Encode(file.getBlob().getBytes());
+      } catch (fallbackError) {
+        throw new Error(`Failed to access file: Token error: ${driveError.message}. Fallback error: ${fallbackError.message}`);
+      }
+    } else {
+      throw new Error(`Failed to access file from Drive: ${driveError.message}`);
+    }
+  }
+}
+
+/**
+ * Fetches a file from Google Drive using an access token
+ * @param {string} fileId - The Drive file ID
+ * @param {string} accessToken - OAuth access token
+ * @returns {string} Base64 encoded file content
+ */
+function fetchFileWithToken(fileId, accessToken) {
   const url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
   
   const response = UrlFetchApp.fetch(url, {
@@ -565,7 +658,7 @@ function fetchFileFromDrive(fileId, accessToken) {
   });
   
   if (response.getResponseCode() !== 200) {
-    throw new Error(`Failed to fetch file: ${response.getResponseCode()}`);
+    throw new Error(`Drive API error (${response.getResponseCode()}): ${response.getContentText()}`);
   }
   
   return Utilities.base64Encode(response.getBlob().getBytes());
@@ -613,7 +706,10 @@ function handleCheckStatus(payload) {
       completedFiles: batch.completedFiles,
       failedFiles: batch.failedFiles,
       startedAt: batch.startedAt,
-      completedAt: batch.completedAt
+      completedAt: batch.completedAt,
+      storageQuotaError: batch.storageQuotaError || false,
+      storageErrorDetails: batch.storageErrorDetails || null,
+      cleanupCount: batch.cleanupCount || 0
     };
     
   } catch (error) {
