@@ -368,4 +368,224 @@ public class BatchProcessingState
     public TimeSpan Elapsed => SubmittedAt.HasValue 
         ? DateTime.UtcNow - SubmittedAt.Value 
         : TimeSpan.Zero;
+
+    // Chunk-based processing properties
+    
+    /// <summary>
+    /// Gemini cache name for chunk-based processing (e.g., "cachedContents/abc123")
+    /// </summary>
+    public string? GeminiCacheName { get; set; }
+    
+    /// <summary>
+    /// Current chunk index being processed (0-based)
+    /// </summary>
+    public int CurrentChunkIndex { get; set; }
+    
+    /// <summary>
+    /// Total number of chunks in the batch
+    /// </summary>
+    public int TotalChunks { get; set; }
+    
+    /// <summary>
+    /// Total files across all chunks
+    /// </summary>
+    public int TotalFiles { get; set; }
+    
+    /// <summary>
+    /// Files successfully processed across all chunks
+    /// </summary>
+    public int CompletedFiles { get; set; }
+    
+    /// <summary>
+    /// Files that failed processing across all chunks
+    /// </summary>
+    public int FailedFiles { get; set; }
+    
+    /// <summary>
+    /// Whether using chunk-based processing (vs legacy batch)
+    /// </summary>
+    public bool IsChunkBased { get; set; }
+    
+    /// <summary>
+    /// Start time of current chunk
+    /// </summary>
+    public DateTime? CurrentChunkStartedAt { get; set; }
+    
+    /// <summary>
+    /// Processing time for last completed chunk in milliseconds
+    /// </summary>
+    public int? LastChunkProcessingTimeMs { get; set; }
 }
+
+#region Chunk-Based Processing Models
+
+/// <summary>
+/// Request to create a context cache for chunk-based processing
+/// </summary>
+public class ChunkContextCacheRequest
+{
+    /// <summary>
+    /// The prompt/instructions to cache
+    /// </summary>
+    public string Prompt { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini API key
+    /// </summary>
+    public string GeminiApiKey { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini model to use
+    /// </summary>
+    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    
+    /// <summary>
+    /// Time-to-live in seconds (default 2 hours)
+    /// </summary>
+    public int TtlSeconds { get; set; } = 7200;
+}
+
+/// <summary>
+/// Response from chunk context cache creation
+/// </summary>
+public class ChunkContextCacheResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    /// <summary>
+    /// The Gemini server-side cache name (e.g., "cachedContents/abc123")
+    /// </summary>
+    [JsonPropertyName("geminiCacheName")]
+    public string? GeminiCacheName { get; set; }
+    
+    [JsonPropertyName("expiresAt")]
+    public DateTime? ExpiresAt { get; set; }
+    
+    /// <summary>
+    /// Whether this cache uses Gemini's server-side caching
+    /// </summary>
+    [JsonPropertyName("usesGeminiCache")]
+    public bool UsesGeminiCache { get; set; }
+    
+    [JsonPropertyName("model")]
+    public string? Model { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Request to process a single chunk of files
+/// </summary>
+public class ChunkProcessingRequest
+{
+    /// <summary>
+    /// List of files in this chunk (max 10)
+    /// </summary>
+    public List<BatchFileItem> Files { get; set; } = new();
+    
+    /// <summary>
+    /// Google Drive access token
+    /// </summary>
+    public string AccessToken { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini API key
+    /// </summary>
+    public string GeminiApiKey { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini model to use
+    /// </summary>
+    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    
+    /// <summary>
+    /// Gemini cache name for reusing prompt context (preferred)
+    /// </summary>
+    public string? GeminiCacheName { get; set; }
+    
+    /// <summary>
+    /// Fallback prompt if no cache is available
+    /// </summary>
+    public string? Prompt { get; set; }
+    
+    /// <summary>
+    /// Index of this chunk (0-based)
+    /// </summary>
+    public int ChunkIndex { get; set; }
+    
+    /// <summary>
+    /// Total number of chunks in the batch
+    /// </summary>
+    public int TotalChunks { get; set; }
+}
+
+/// <summary>
+/// Response from processing a single chunk
+/// </summary>
+public class ChunkProcessingResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("chunkIndex")]
+    public int ChunkIndex { get; set; }
+    
+    [JsonPropertyName("totalChunks")]
+    public int TotalChunks { get; set; }
+    
+    [JsonPropertyName("filesInChunk")]
+    public int FilesInChunk { get; set; }
+    
+    [JsonPropertyName("completedFiles")]
+    public int CompletedFiles { get; set; }
+    
+    [JsonPropertyName("failedFiles")]
+    public int FailedFiles { get; set; }
+    
+    [JsonPropertyName("results")]
+    public List<BatchFileResult> Results { get; set; } = new();
+    
+    [JsonPropertyName("errors")]
+    public List<BatchFileError> Errors { get; set; } = new();
+    
+    [JsonPropertyName("processingTimeMs")]
+    public int ProcessingTimeMs { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Request to delete a context cache
+/// </summary>
+public class DeleteContextCacheRequest
+{
+    /// <summary>
+    /// The Gemini cache name to delete (e.g., "cachedContents/abc123")
+    /// </summary>
+    public string GeminiCacheName { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Gemini API key for authentication
+    /// </summary>
+    public string GeminiApiKey { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Response from deleting a context cache
+/// </summary>
+public class DeleteContextCacheResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("alreadyDeleted")]
+    public bool AlreadyDeleted { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+#endregion

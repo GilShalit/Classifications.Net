@@ -268,8 +268,23 @@ window.fetchApiVersion = async function (scriptUrl) {
 window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3) {
     let lastError = null;
     
-    // Longer timeout for batch operations
-    const timeoutMs = payload.action === 'submitBatch' ? 120000 : 60000;
+    // Timeout based on action type:
+    // - processChunk: 600s (10 min) - processes up to 10 files with Gemini, can be slow for large PDFs
+    // - createContextCache: 120s - creates Gemini cache, usually fast but can vary
+    // - submitBatch: 120s - submits batch job
+    // - default (checkStatus, getResults, etc.): 60s
+    let timeoutMs;
+    switch (payload.action) {
+        case 'processChunk':
+            timeoutMs = 600000; // 10 minutes for chunk processing (10 files)
+            break;
+        case 'createContextCache':
+        case 'submitBatch':
+            timeoutMs = 120000; // 2 minutes
+            break;
+        default:
+            timeoutMs = 60000; // 1 minute
+    }
     
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         const controller = new AbortController();

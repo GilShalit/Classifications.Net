@@ -19,13 +19,25 @@ public partial class Home
     private DotNetObjectReference<Home>? dotNetRef;
     private Dictionary<string, DriveFile>? currentBatchFileMap;
     private BatchTimeoutHandler? batchTimeoutHandler;
+    private CancellationTokenSource? chunkCancellationTokenSource;
 
     /// <summary>
-    /// Start batch processing mode
+    /// Start batch processing mode - routes to chunk-based or legacy based on settings
     /// </summary>
     private async Task StartBatchAnalysis(bool isRetry = false)
     {
+        // Use chunk-based processing by default (avoids GAS 6-minute timeout)
+        await StartChunkBasedBatchAnalysis(isRetry);
+    }
+
+    /// <summary>
+    /// Start chunk-based batch analysis where each chunk is processed in a separate GAS call
+    /// This avoids the 6-minute GAS execution time limit by processing chunks independently
+    /// </summary>
+    private async Task StartChunkBasedBatchAnalysis(bool isRetry = false)
+    {
         InitializeAnalysisRun();
+        chunkCancellationTokenSource = new CancellationTokenSource();
 
         var files = await PrepareFilesForBatchAsync(isRetry);
         if (files == null) return;
@@ -36,23 +48,291 @@ public partial class Home
         try
         {
             var prompt = GetAnalysisPrompt();
-            batchState = CreateInitialBatchState(validFiles.Count);
             currentBatchFileMap = validFiles.ToDictionary(f => f.Id, f => f);
+            
+            // Calculate chunks
+            const int chunkSize = 10;
+            var chunks = validFiles
+                .Select((file, index) => new { file, index })
+                .GroupBy(x => x.index / chunkSize)
+                .Select(g => g.Select(x => x.file).ToList())
+                .ToList();
 
-            currentFileName = "Submitting batch...";
+            // Initialize batch state for chunk-based processing
+            batchState = CreateChunkBasedBatchState(validFiles.Count, chunks.Count);
+            
+            currentFileName = "Creating context cache...";
             StateHasChanged();
 
-            var contextCacheId = await TryCreateContextCacheAsync(prompt);
+            // Create context cache using the chunk-based GAS script
+            var cacheResponse = await CreateChunkContextCacheAsync(prompt);
+            if (cacheResponse == null)
+            {
+                // Continue without cache if creation failed
+                Console.WriteLine("Proceeding without Gemini context cache");
+            }
+            else
+            {
+                batchState.GeminiCacheName = cacheResponse.GeminiCacheName;
+                batchState.UsesGeminiCache = cacheResponse.UsesGeminiCache;
+            }
 
-            var batchResponse = await SubmitBatchJobAsync(validFiles, prompt, contextCacheId);
-            if (batchResponse == null) return;
+            StartBatchTimeoutTimer();
 
-            await StartBatchPollingAsync(batchResponse.BatchId!);
+            // Process chunks sequentially
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                if (chunkCancellationTokenSource?.Token.IsCancellationRequested == true)
+                {
+                    Console.WriteLine("Chunk processing cancelled");
+                    break;
+                }
+
+                var chunk = chunks[i];
+                batchState.CurrentChunkIndex = i;
+                batchState.CurrentChunkStartedAt = DateTime.UtcNow;
+                
+                currentFileName = $"Processing chunk {i + 1}/{chunks.Count} ({chunk.Count} files)...";
+                StateHasChanged();
+
+                var chunkResponse = await ProcessSingleChunkAsync(
+                    chunk, 
+                    prompt, 
+                    batchState.GeminiCacheName, 
+                    i, 
+                    chunks.Count);
+
+                if (chunkResponse == null)
+                {
+                    // Critical error processing chunk
+                    batchState.ErrorMessage = $"Failed to process chunk {i + 1}";
+                    break;
+                }
+
+                // Parse and accumulate results
+                var (chunkResults, chunkErrors) = BatchAnalyzerService.ParseChunkResults(
+                    chunkResponse, 
+                    currentBatchFileMap);
+
+                results.AddRange(chunkResults);
+                errors.AddRange(chunkErrors);
+
+                // Update batch state
+                batchState.CompletedFiles += chunkResponse.CompletedFiles;
+                batchState.FailedFiles += chunkResponse.FailedFiles;
+                batchState.LastChunkProcessingTimeMs = chunkResponse.ProcessingTimeMs;
+                
+                // Update progress tracking
+                processedCount = batchState.CompletedFiles;
+                elapsedTime = DateTime.UtcNow - (runStartTime ?? DateTime.UtcNow);
+
+                // Add to file progress list
+                foreach (var result in chunkResults)
+                {
+                    fileProgressList.Add(new FileProgress(result.FileName, null, true, false));
+                }
+                foreach (var error in chunkErrors)
+                {
+                    fileProgressList.Add(new FileProgress(error.FileName, null, false, false));
+                }
+
+                StateHasChanged();
+
+                // Small delay between chunks to avoid rate limiting
+                if (i < chunks.Count - 1)
+                {
+                    await Task.Delay(500, chunkCancellationTokenSource?.Token ?? CancellationToken.None);
+                }
+            }
+
+            // Cleanup context cache
+            await CleanupChunkContextCacheAsync();
+
+            // Finalize
+            StopBatchTimeoutTimer();
+            ResetBatchState();
+            FinalizeAnalysisRun();
+            StateHasChanged();
+        }
+        catch (OperationCanceledException)
+        {
+            authError = "Batch processing was cancelled";
+            await CleanupChunkContextCacheAsync();
+            StopBatchTimeoutTimer();
+            ResetBatchState();
+            isProcessing = false;
+            StateHasChanged();
         }
         catch (Exception ex)
         {
-            HandleBatchError($"Batch analysis failed: {ex.Message}");
+            HandleBatchError($"Chunk-based batch analysis failed: {ex.Message}");
+            await CleanupChunkContextCacheAsync();
         }
+        finally
+        {
+            chunkCancellationTokenSource?.Dispose();
+            chunkCancellationTokenSource = null;
+        }
+    }
+
+    /// <summary>
+    /// Creates a context cache using the chunk-based GAS script
+    /// </summary>
+    private async Task<ChunkContextCacheResponse?> CreateChunkContextCacheAsync(string prompt)
+    {
+        if (!settings.UseContextCaching)
+            return null;
+
+        try
+        {
+            var cacheResponse = await BatchAnalyzerService.CreateChunkContextCacheAsync(
+                prompt,
+                settings.GeminiApiKey,
+                settings.GeminiModel,
+                settings.GoogleAppsScriptBatchUrl,
+                settings.ContextCacheTtlSeconds);
+
+            if (!cacheResponse.Success)
+            {
+                Console.WriteLine($"Chunk context cache creation failed: {cacheResponse.Error}");
+                return null;
+            }
+
+            Console.WriteLine($"Created Gemini context cache: {cacheResponse.GeminiCacheName}");
+            return cacheResponse;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Exception creating chunk context cache: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Processes a single chunk of files
+    /// </summary>
+    private async Task<ChunkProcessingResponse?> ProcessSingleChunkAsync(
+        List<DriveFile> chunkFiles,
+        string prompt,
+        string? geminiCacheName,
+        int chunkIndex,
+        int totalChunks)
+    {
+        try
+        {
+            var response = await BatchAnalyzerService.ProcessChunkAsync(
+                chunkFiles,
+                AuthService.CurrentToken!.AccessToken,
+                settings.GeminiApiKey,
+                settings.GeminiModel,
+                settings.GoogleAppsScriptBatchUrl,
+                geminiCacheName,
+                geminiCacheName == null ? prompt : null, // Only send prompt if no cache
+                chunkIndex,
+                totalChunks);
+
+            if (!response.Success && !string.IsNullOrEmpty(response.Error))
+            {
+                Console.WriteLine($"Chunk {chunkIndex + 1} processing error: {response.Error}");
+                
+                // Still return the response - it may have partial results
+                if (response.Results.Count == 0 && response.Errors.Count == 0)
+                {
+                    // Complete failure - add errors for all files in chunk
+                    foreach (var file in chunkFiles)
+                    {
+                        response.Errors.Add(new BatchFileError
+                        {
+                            FileId = file.Id,
+                            FileName = file.Name,
+                            Error = response.Error ?? "Unknown chunk processing error"
+                        });
+                    }
+                    response.FailedFiles = chunkFiles.Count;
+                }
+            }
+
+            return response;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Exception processing chunk {chunkIndex + 1}: {ex.Message}");
+            
+            // Return a failed response with all files as errors
+            return new ChunkProcessingResponse
+            {
+                Success = false,
+                ChunkIndex = chunkIndex,
+                TotalChunks = totalChunks,
+                FilesInChunk = chunkFiles.Count,
+                FailedFiles = chunkFiles.Count,
+                Errors = chunkFiles.Select(f => new BatchFileError
+                {
+                    FileId = f.Id,
+                    FileName = f.Name,
+                    Error = ex.Message
+                }).ToList(),
+                Error = ex.Message
+            };
+        }
+    }
+
+    /// <summary>
+    /// Cleans up the Gemini context cache after batch processing
+    /// </summary>
+    private async Task CleanupChunkContextCacheAsync()
+    {
+        if (batchState?.GeminiCacheName == null)
+            return;
+
+        try
+        {
+            currentFileName = "Cleaning up context cache...";
+            StateHasChanged();
+
+            var deleteResponse = await BatchAnalyzerService.DeleteContextCacheAsync(
+                batchState.GeminiCacheName,
+                settings.GeminiApiKey,
+                settings.GoogleAppsScriptBatchUrl);
+
+            if (!deleteResponse.Success)
+            {
+                Console.WriteLine($"Context cache cleanup warning: {deleteResponse.Error}");
+            }
+            else
+            {
+                Console.WriteLine($"Context cache deleted: {batchState.GeminiCacheName}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Exception cleaning up context cache: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Creates the initial batch state for chunk-based processing
+    /// </summary>
+    private static BatchProcessingState CreateChunkBasedBatchState(int totalFiles, int totalChunks)
+    {
+        return new BatchProcessingState
+        {
+            IsActive = true,
+            IsChunkBased = true,
+            TotalFiles = totalFiles,
+            TotalChunks = totalChunks,
+            CurrentChunkIndex = 0,
+            CompletedFiles = 0,
+            FailedFiles = 0,
+            SubmittedAt = DateTime.UtcNow,
+            Status = new BatchJobStatus
+            {
+                BatchId = "chunk-based",
+                State = BatchJobState.Processing,
+                TotalFiles = totalFiles,
+                CompletedFiles = 0
+            }
+        };
     }
 
     /// <summary>
@@ -142,119 +422,6 @@ public partial class Home
         return currentSchema != null
             ? PromptGenerator.GeneratePrompt(currentSchema)
             : throw new InvalidOperationException("No analysis schema loaded");
-    }
-
-    /// <summary>
-    /// Attempts to create a context cache if enabled in settings.
-    /// </summary>
-    /// <returns>Context cache ID if created, null otherwise.</returns>
-    private async Task<string?> TryCreateContextCacheAsync(string prompt)
-    {
-        if (!settings.UseContextCaching)
-            return null;
-
-        currentFileName = "Creating context cache...";
-        StateHasChanged();
-
-        var cacheResponse = await BatchAnalyzerService.CreateContextCacheAsync(
-            prompt,
-            settings.GeminiApiKey,
-            settings.GeminiModel,
-            settings.GoogleAppsScriptBatchUrl,
-            settings.ContextCacheTtlSeconds);
-
-        if (!cacheResponse.Success)
-        {
-            Console.WriteLine($"Cache creation failed: {cacheResponse.Error}");
-            return null;
-        }
-
-        UpdateBatchStateWithCacheInfo(cacheResponse);
-        LogCacheStatus(cacheResponse);
-
-        return cacheResponse.CacheId;
-    }
-
-    /// <summary>
-    /// Updates batch state with context cache information.
-    /// </summary>
-    private void UpdateBatchStateWithCacheInfo(ContextCacheResponse cacheResponse)
-    {
-        if (batchState == null) return;
-
-        batchState.ContextCacheId = cacheResponse.CacheId;
-        batchState.UsesGeminiCache = cacheResponse.UsesGeminiCache;
-        batchState.CacheFallbackReason = cacheResponse.FallbackReason;
-    }
-
-    /// <summary>
-    /// Logs context cache status to console.
-    /// </summary>
-    private static void LogCacheStatus(ContextCacheResponse cacheResponse)
-    {
-        if (!cacheResponse.UsesGeminiCache && !string.IsNullOrEmpty(cacheResponse.FallbackReason))
-        {
-            Console.WriteLine($"Gemini context caching not available, using local cache. Reason: {cacheResponse.FallbackReason}");
-        }
-        else if (cacheResponse.UsesGeminiCache)
-        {
-            Console.WriteLine($"Using Gemini server-side cache: {cacheResponse.GeminiCacheName}");
-        }
-    }
-
-    /// <summary>
-    /// Submits the batch job for processing.
-    /// </summary>
-    /// <returns>Batch response if successful, null otherwise.</returns>
-    private async Task<BatchJobSubmissionResponse?> SubmitBatchJobAsync(
-        List<DriveFile> validFiles,
-        string prompt,
-        string? contextCacheId)
-    {
-        currentFileName = $"Submitting {validFiles.Count} files for batch processing...";
-        StateHasChanged();
-
-        var batchResponse = await BatchAnalyzerService.SubmitBatchAsync(
-            validFiles,
-            AuthService.CurrentToken!.AccessToken,
-            settings.GeminiApiKey,
-            settings.GeminiModel,
-            settings.GoogleAppsScriptBatchUrl,
-            prompt,
-            contextCacheId);
-
-        if (!batchResponse.Success)
-        {
-            HandleBatchError($"Batch submission failed: {batchResponse.Error}");
-            return null;
-        }
-
-        // Update batch state with actual batch ID
-        if (batchState != null)
-        {
-            batchState.BatchId = batchResponse.BatchId;
-            batchState.Status!.BatchId = batchResponse.BatchId!;
-        }
-
-        return batchResponse;
-    }
-
-    /// <summary>
-    /// Starts polling for batch job status.
-    /// </summary>
-    private async Task StartBatchPollingAsync(string batchId)
-    {
-        currentFileName = "Batch submitted. Polling for results...";
-        StateHasChanged();
-
-        dotNetRef ??= DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("startBatchPolling",
-            batchId,
-            settings.GoogleAppsScriptBatchUrl,
-            settings.BatchPollingIntervalMs,
-            dotNetRef);
-
-        StartBatchTimeoutTimer();
     }
 
     /// <summary>
@@ -459,11 +626,15 @@ public partial class Home
             {
                 authError = $"Batch processing timed out after {settings.BatchTimeoutMinutes} minutes";
 
+                // Cancel chunk processing if active
+                chunkCancellationTokenSource?.Cancel();
+
                 if (batchState.BatchId != null)
                 {
                     await JS.InvokeVoidAsync("stopBatchPolling", batchState.BatchId);
                 }
 
+                await CleanupChunkContextCacheAsync();
                 ResetBatchState();
                 isProcessing = false;
                 StateHasChanged();
@@ -483,11 +654,15 @@ public partial class Home
 
     private async Task CancelBatchProcessing()
     {
+        // Cancel chunk processing
+        chunkCancellationTokenSource?.Cancel();
+
         if (batchState?.BatchId != null)
         {
             await JS.InvokeVoidAsync("stopBatchPolling", batchState.BatchId);
         }
         
+        await CleanupChunkContextCacheAsync();
         StopBatchTimeoutTimer();
         ResetBatchState();
         FinalizeAnalysisRun();
@@ -498,6 +673,7 @@ public partial class Home
     private void DisposeBatch()
     {
         dotNetRef?.Dispose();
+        chunkCancellationTokenSource?.Dispose();
         StopBatchTimeoutTimer();
         _ = JS.InvokeVoidAsync("stopAllBatchPolling");
     }
