@@ -346,8 +346,6 @@ public partial class Home : IDisposable
         StateHasChanged();
     }
 
-    private static string FormatElapsedTime(TimeSpan elapsed) => TimeFormatter.FormatElapsedTime(elapsed);
-
     public void Dispose()
     {
         AuthService.OnAuthStateChanged -= OnAuthStateChanged;

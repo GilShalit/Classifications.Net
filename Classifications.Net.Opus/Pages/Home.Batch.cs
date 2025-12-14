@@ -1,3 +1,4 @@
+using Classifications.Net.Opus.Helpers;
 using Classifications.Net.Opus.Models;
 using Classifications.Net.Opus.Services;
 using Microsoft.AspNetCore.Components;
@@ -17,7 +18,7 @@ public partial class Home
     private BatchProcessingState? batchState;
     private DotNetObjectReference<Home>? dotNetRef;
     private Dictionary<string, DriveFile>? currentBatchFileMap;
-    private System.Timers.Timer? batchTimeoutTimer;
+    private BatchTimeoutHandler? batchTimeoutHandler;
 
     /// <summary>
     /// Start batch processing mode
@@ -375,37 +376,38 @@ public partial class Home
     {
         StopBatchTimeoutTimer();
         
-        batchTimeoutTimer = new System.Timers.Timer(settings.BatchTimeoutMinutes * 60 * 1000);
-        batchTimeoutTimer.Elapsed += async (sender, e) =>
+        batchTimeoutHandler = new BatchTimeoutHandler();
+        batchTimeoutHandler.OnTimeout += HandleBatchTimeout;
+        batchTimeoutHandler.Start(settings.BatchTimeoutMinutes);
+    }
+
+    private async Task HandleBatchTimeout()
+    {
+        await InvokeAsync(async () =>
         {
-            await InvokeAsync(async () =>
+            if (batchState?.IsActive == true)
             {
-                if (batchState?.IsActive == true)
+                authError = $"Batch processing timed out after {settings.BatchTimeoutMinutes} minutes";
+
+                if (batchState.BatchId != null)
                 {
-                    authError = $"Batch processing timed out after {settings.BatchTimeoutMinutes} minutes";
-                    
-                    if (batchState.BatchId != null)
-                    {
-                        await JS.InvokeVoidAsync("stopBatchPolling", batchState.BatchId);
-                    }
-                    
-                    batchState = null;
-                    isProcessing = false;
-                    StateHasChanged();
+                    await JS.InvokeVoidAsync("stopBatchPolling", batchState.BatchId);
                 }
-            });
-        };
-        batchTimeoutTimer.AutoReset = false;
-        batchTimeoutTimer.Start();
+
+                batchState = null;
+                isProcessing = false;
+                StateHasChanged();
+            }
+        });
     }
 
     private void StopBatchTimeoutTimer()
     {
-        if (batchTimeoutTimer != null)
+        if (batchTimeoutHandler != null)
         {
-            batchTimeoutTimer.Stop();
-            batchTimeoutTimer.Dispose();
-            batchTimeoutTimer = null;
+            batchTimeoutHandler.OnTimeout -= HandleBatchTimeout;
+            batchTimeoutHandler.Dispose();
+            batchTimeoutHandler = null;
         }
     }
 
