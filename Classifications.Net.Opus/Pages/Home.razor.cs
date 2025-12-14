@@ -5,7 +5,6 @@ using Classifications.Net.Opus.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
-using System.Reflection;
 using System.Text.Json;
 
 namespace Classifications.Net.Opus.Pages;
@@ -21,14 +20,8 @@ public partial class Home : IDisposable
     [Inject] private ICsvExportService CsvExportService { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    // Maximum file size in bytes (50 MB)
-    private const long MaxFileSizeBytes = 50L * 1024 * 1024; // 52,428,800 bytes
-
-    // App version from assembly
-    private static string AppVersion => Assembly.GetExecutingAssembly()
-        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] 
-        ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString() 
-        ?? "1.0.0";
+    // App version from helper
+    private static string AppVersion => AppVersionHelper.Version;
 
     private AppSettings settings = new();
     private List<DocumentResult> results = new();
@@ -131,28 +124,9 @@ public partial class Home : IDisposable
     /// <returns>List of files within the size limit.</returns>
     private List<DriveFile> FilterFilesBySize(List<DriveFile> files)
     {
-        var validFiles = new List<DriveFile>();
-        
-        foreach (var file in files)
-        {
-            if (long.TryParse(file.Size, out var fileSizeBytes) && fileSizeBytes > MaxFileSizeBytes)
-            {
-                var fileSizeMB = Math.Round(fileSizeBytes / (1024.0 * 1024.0), 1);
-                errors.Add(new DocumentError
-                {
-                    FileId = file.Id,
-                    FileName = file.Name,
-                    Error = $"File size ({fileSizeMB} MB) exceeds maximum file size limit of 50 MB",
-                    OccurredAt = DateTime.UtcNow
-                });
-            }
-            else
-            {
-                validFiles.Add(file);
-            }
-        }
-        
-        return validFiles;
+        var result = FileSizeValidator.ValidateFileSizes(files);
+        errors.AddRange(result.Errors);
+        return result.ValidFiles;
     }
 
     // Note: OnInitializedAsync is not called when the component is reused in the same session,
@@ -316,17 +290,9 @@ public partial class Home : IDisposable
                 StateHasChanged();
 
                 // Check file size before processing
-                if (long.TryParse(file.Size, out var fileSizeBytes) && fileSizeBytes > MaxFileSizeBytes)
+                if (FileSizeValidator.IsOversized(file, out var fileSizeMB))
                 {
-                    var fileSizeMB = Math.Round(fileSizeBytes / (1024.0 * 1024.0), 1);
-                    var error = new DocumentError
-                    {
-                        FileId = file.Id,
-                        FileName = file.Name,
-                        Error = $"File size ({fileSizeMB} MB) exceeds maximum file size limit of 50 MB",
-                        OccurredAt = DateTime.UtcNow
-                    };
-                    errors.Add(error);
+                    errors.Add(FileSizeValidator.CreateOversizedError(file, fileSizeMB));
 
                     var checkDuration = DateTime.UtcNow - currentFileStartTime.Value;
                     
