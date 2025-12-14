@@ -26,9 +26,43 @@ public partial class Home
     private async Task StartBatchAnalysis(bool isRetry = false)
     {
         InitializeAnalysisRun();
-        
+
+        var files = await PrepareFilesForBatchAsync(isRetry);
+        if (files == null) return;
+
+        var validFiles = ValidateAndFilterBatchFiles(files, isRetry);
+        if (validFiles == null) return;
+
+        try
+        {
+            var prompt = GetAnalysisPrompt();
+            batchState = CreateInitialBatchState(validFiles.Count);
+            currentBatchFileMap = validFiles.ToDictionary(f => f.Id, f => f);
+
+            currentFileName = "Submitting batch...";
+            StateHasChanged();
+
+            var contextCacheId = await TryCreateContextCacheAsync(prompt);
+
+            var batchResponse = await SubmitBatchJobAsync(validFiles, prompt, contextCacheId);
+            if (batchResponse == null) return;
+
+            await StartBatchPollingAsync(batchResponse.BatchId!);
+        }
+        catch (Exception ex)
+        {
+            HandleBatchError($"Batch analysis failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Prepares the list of files for batch processing.
+    /// </summary>
+    /// <returns>List of files to process, or null if preparation failed.</returns>
+    private async Task<List<DriveFile>?> PrepareFilesForBatchAsync(bool isRetry)
+    {
         List<DriveFile> files;
-        
+
         if (isRetry)
         {
             files = GetRetryableFiles();
@@ -39,154 +73,208 @@ public partial class Home
             files = [];
             ResetForFreshAnalysis("Fetching file list...");
         }
-        
+
         StateHasChanged();
 
-        try
+        if (!isRetry)
         {
-            if (!isRetry)
-            {
-                var specificNames = settings.SpecificFileNames?
-                    .Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(name => name.Trim())
-                    .Where(name => !string.IsNullOrEmpty(name))
-                    .ToList();
+            files = await FetchFilesFromDriveAsync();
+            totalFiles = files.Count;
+        }
 
-                if (specificNames?.Count > 0)
-                {
-                    files = await DriveService.GetFilesByNamesInFolderAsync(settings.DriveFolderId, specificNames, AuthService.CurrentToken!.AccessToken);
-                }
-                else
-                {
-                    files = await DriveService.ListPdfFilesInFolderAsync(
-                        settings.DriveFolderId,
-                        AuthService.CurrentToken!.AccessToken,
-                        settings.MaxFilesToProcess,
-                        settings.SkipFiles);
-                }
+        return files;
+    }
 
-                totalFiles = files.Count;
-            }
-            
-            if (files.Count == 0)
-            {
-                authError = isRetry ? "No failed files to retry" : "No PDF files found in the specified folder";
-                isProcessing = false;
-                StateHasChanged();
-                return;
-            }
+    /// <summary>
+    /// Fetches files from Google Drive based on settings.
+    /// </summary>
+    private async Task<List<DriveFile>> FetchFilesFromDriveAsync()
+    {
+        var specificNames = settings.SpecificFileNames?
+            .Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.Trim())
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToList();
 
-            // Filter out files that exceed size limit
-            var validFiles = FilterFilesBySize(files);
+        if (specificNames?.Count > 0)
+        {
+            return await DriveService.GetFilesByNamesInFolderAsync(
+                settings.DriveFolderId,
+                specificNames,
+                AuthService.CurrentToken!.AccessToken);
+        }
 
-            if (validFiles.Count == 0)
-            {
-                authError = "All files exceed the size limit";
-                isProcessing = false;
-                StateHasChanged();
-                return;
-            }
+        return await DriveService.ListPdfFilesInFolderAsync(
+            settings.DriveFolderId,
+            AuthService.CurrentToken!.AccessToken,
+            settings.MaxFilesToProcess,
+            settings.SkipFiles);
+    }
 
-            currentBatchFileMap = validFiles.ToDictionary(f => f.Id, f => f);
+    /// <summary>
+    /// Validates file list and filters by size.
+    /// </summary>
+    /// <returns>Valid files, or null if validation failed.</returns>
+    private List<DriveFile>? ValidateAndFilterBatchFiles(List<DriveFile> files, bool isRetry)
+    {
+        if (files.Count == 0)
+        {
+            HandleBatchError(isRetry ? "No failed files to retry" : "No PDF files found in the specified folder");
+            return null;
+        }
 
-            var prompt = currentSchema != null 
-                ? PromptGenerator.GeneratePrompt(currentSchema) 
-                : throw new InvalidOperationException("No analysis schema loaded");
+        var validFiles = FilterFilesBySize(files);
 
-            // Initialize batch state early so progress panel shows immediately
-            batchState = CreateInitialBatchState(validFiles.Count);
+        if (validFiles.Count == 0)
+        {
+            HandleBatchError("All files exceed the size limit");
+            return null;
+        }
 
-            currentFileName = "Submitting batch...";
-            StateHasChanged();
+        return validFiles;
+    }
 
-            // Create context cache if enabled
-            string? contextCacheId = null;
-            bool usesGeminiCache = false;
-            string? cacheFallbackReason = null;
-            
-            if (settings.UseContextCaching)
-            {
-                currentFileName = "Creating context cache...";
-                StateHasChanged();
+    /// <summary>
+    /// Gets the analysis prompt from the current schema.
+    /// </summary>
+    private string GetAnalysisPrompt()
+    {
+        return currentSchema != null
+            ? PromptGenerator.GeneratePrompt(currentSchema)
+            : throw new InvalidOperationException("No analysis schema loaded");
+    }
 
-                var cacheResponse = await BatchAnalyzerService.CreateContextCacheAsync(
-                    prompt,
-                    settings.GeminiApiKey,
-                    settings.GeminiModel,
-                    settings.GoogleAppsScriptBatchUrl,
-                    settings.ContextCacheTtlSeconds);
+    /// <summary>
+    /// Attempts to create a context cache if enabled in settings.
+    /// </summary>
+    /// <returns>Context cache ID if created, null otherwise.</returns>
+    private async Task<string?> TryCreateContextCacheAsync(string prompt)
+    {
+        if (!settings.UseContextCaching)
+            return null;
 
-                if (cacheResponse.Success)
-                {
-                    contextCacheId = cacheResponse.CacheId;
-                    usesGeminiCache = cacheResponse.UsesGeminiCache;
-                    cacheFallbackReason = cacheResponse.FallbackReason;
-                    
-                    // Update batch state with cache info
-                    batchState.ContextCacheId = contextCacheId;
-                    batchState.UsesGeminiCache = usesGeminiCache;
-                    batchState.CacheFallbackReason = cacheFallbackReason;
-                    
-                    // Log cache status
-                    if (!cacheResponse.UsesGeminiCache && !string.IsNullOrEmpty(cacheResponse.FallbackReason))
-                    {
-                        Console.WriteLine($"Gemini context caching not available, using local cache. Reason: {cacheResponse.FallbackReason}");
-                    }
-                    else if (cacheResponse.UsesGeminiCache)
-                    {
-                        Console.WriteLine($"Using Gemini server-side cache: {cacheResponse.GeminiCacheName}");
-                    }
-                }
-                else
-                {
-                    Console.WriteLine($"Cache creation failed: {cacheResponse.Error}");
-                }
-            }
+        currentFileName = "Creating context cache...";
+        StateHasChanged();
 
-            currentFileName = $"Submitting {validFiles.Count} files for batch processing...";
-            StateHasChanged();
+        var cacheResponse = await BatchAnalyzerService.CreateContextCacheAsync(
+            prompt,
+            settings.GeminiApiKey,
+            settings.GeminiModel,
+            settings.GoogleAppsScriptBatchUrl,
+            settings.ContextCacheTtlSeconds);
 
-            var batchResponse = await BatchAnalyzerService.SubmitBatchAsync(
-                validFiles,
-                AuthService.CurrentToken!.AccessToken,
-                settings.GeminiApiKey,
-                settings.GeminiModel,
-                settings.GoogleAppsScriptBatchUrl,
-                prompt,
-                contextCacheId);
+        if (!cacheResponse.Success)
+        {
+            Console.WriteLine($"Cache creation failed: {cacheResponse.Error}");
+            return null;
+        }
 
-            if (!batchResponse.Success)
-            {
-                authError = $"Batch submission failed: {batchResponse.Error}";
-                isProcessing = false;
-                ResetBatchState();
-                StateHasChanged();
-                return;
-            }
+        UpdateBatchStateWithCacheInfo(cacheResponse);
+        LogCacheStatus(cacheResponse);
 
-            // Update batch state with actual batch ID
+        return cacheResponse.CacheId;
+    }
+
+    /// <summary>
+    /// Updates batch state with context cache information.
+    /// </summary>
+    private void UpdateBatchStateWithCacheInfo(ContextCacheResponse cacheResponse)
+    {
+        if (batchState == null) return;
+
+        batchState.ContextCacheId = cacheResponse.CacheId;
+        batchState.UsesGeminiCache = cacheResponse.UsesGeminiCache;
+        batchState.CacheFallbackReason = cacheResponse.FallbackReason;
+    }
+
+    /// <summary>
+    /// Logs context cache status to console.
+    /// </summary>
+    private static void LogCacheStatus(ContextCacheResponse cacheResponse)
+    {
+        if (!cacheResponse.UsesGeminiCache && !string.IsNullOrEmpty(cacheResponse.FallbackReason))
+        {
+            Console.WriteLine($"Gemini context caching not available, using local cache. Reason: {cacheResponse.FallbackReason}");
+        }
+        else if (cacheResponse.UsesGeminiCache)
+        {
+            Console.WriteLine($"Using Gemini server-side cache: {cacheResponse.GeminiCacheName}");
+        }
+    }
+
+    /// <summary>
+    /// Submits the batch job for processing.
+    /// </summary>
+    /// <returns>Batch response if successful, null otherwise.</returns>
+    private async Task<BatchJobSubmissionResponse?> SubmitBatchJobAsync(
+        List<DriveFile> validFiles,
+        string prompt,
+        string? contextCacheId)
+    {
+        currentFileName = $"Submitting {validFiles.Count} files for batch processing...";
+        StateHasChanged();
+
+        var batchResponse = await BatchAnalyzerService.SubmitBatchAsync(
+            validFiles,
+            AuthService.CurrentToken!.AccessToken,
+            settings.GeminiApiKey,
+            settings.GeminiModel,
+            settings.GoogleAppsScriptBatchUrl,
+            prompt,
+            contextCacheId);
+
+        if (!batchResponse.Success)
+        {
+            HandleBatchError($"Batch submission failed: {batchResponse.Error}");
+            return null;
+        }
+
+        // Update batch state with actual batch ID
+        if (batchState != null)
+        {
             batchState.BatchId = batchResponse.BatchId;
             batchState.Status!.BatchId = batchResponse.BatchId!;
-
-            currentFileName = $"Batch submitted. Polling for results...";
-            StateHasChanged();
-
-            dotNetRef ??= DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("startBatchPolling", 
-                batchResponse.BatchId, 
-                settings.GoogleAppsScriptBatchUrl, 
-                settings.BatchPollingIntervalMs,
-                dotNetRef);
-
-            StartBatchTimeoutTimer();
         }
-        catch (Exception ex)
-        {
-            authError = $"Batch analysis failed: {ex.Message}";
-            isProcessing = false;
-            ResetBatchState();
-            StateHasChanged();
-        }
+
+        return batchResponse;
+    }
+
+    /// <summary>
+    /// Starts polling for batch job status.
+    /// </summary>
+    private async Task StartBatchPollingAsync(string batchId)
+    {
+        currentFileName = "Batch submitted. Polling for results...";
+        StateHasChanged();
+
+        dotNetRef ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("startBatchPolling",
+            batchId,
+            settings.GoogleAppsScriptBatchUrl,
+            settings.BatchPollingIntervalMs,
+            dotNetRef);
+
+        StartBatchTimeoutTimer();
+    }
+
+    /// <summary>
+    /// Handles batch processing errors by setting error state and resetting.
+    /// </summary>
+    private void HandleBatchError(string errorMessage)
+    {
+        authError = errorMessage;
+        isProcessing = false;
+        ResetBatchState();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Start batch processing mode (deprecated, use StartBatchAnalysis instead)
+    /// </summary>
+    [Obsolete("Use StartBatchAnalysis instead")]
+    private async Task StartBatch(bool isRetry = false)
+    {
+        await StartBatchAnalysis(isRetry);
     }
 
     [JSInvokable]
