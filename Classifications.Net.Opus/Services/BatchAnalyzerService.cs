@@ -65,11 +65,13 @@ public interface IBatchAnalyzerService
 public class BatchAnalyzerService : IBatchAnalyzerService
 {
     private readonly IJSRuntime _jsRuntime;
+    private readonly IGeminiResponseParserService _parserService;
     private readonly JsonSerializerOptions _jsonOptions;
 
-    public BatchAnalyzerService(IJSRuntime jsRuntime)
+    public BatchAnalyzerService(IJSRuntime jsRuntime, IGeminiResponseParserService parserService)
     {
         _jsRuntime = jsRuntime;
+        _parserService = parserService;
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -287,7 +289,7 @@ public class BatchAnalyzerService : IBatchAnalyzerService
                 continue;
             }
 
-            var (analysis, parseError) = TryParseDynamicAnalysis(result.RawText);
+            var (analysis, parseError) = _parserService.TryParseDynamicAnalysis(result.RawText);
             
             if (analysis != null)
             {
@@ -335,131 +337,5 @@ public class BatchAnalyzerService : IBatchAnalyzerService
         }
 
         return (documentResults, documentErrors);
-    }
-
-    private (DynamicAnalysis? Analysis, string? Error) TryParseDynamicAnalysis(string rawText)
-    {
-        // First, try direct parsing
-        var analysis = DynamicAnalysis.Parse(rawText);
-        if (analysis != null && analysis.Fields.Count > 0)
-            return (analysis, null);
-        
-        // Try to fix common Gemini JSON issues (unescaped quotes in strings)
-        var fixedJson = FixUnescapedQuotesInJson(rawText);
-        if (fixedJson != rawText)
-        {
-            analysis = DynamicAnalysis.Parse(fixedJson);
-            if (analysis != null && analysis.Fields.Count > 0)
-                return (analysis, null);
-        }
-        
-        // Try to extract JSON from markdown code blocks if present
-        var jsonContent = ExtractJsonFromMarkdown(rawText);
-        if (jsonContent != null)
-        {
-            analysis = DynamicAnalysis.Parse(jsonContent);
-            if (analysis != null && analysis.Fields.Count > 0)
-                return (analysis, null);
-        }
-        
-        return (null, "Failed to parse JSON from response");
-    }
-
-    private string FixUnescapedQuotesInJson(string json)
-    {
-        var result = new System.Text.StringBuilder();
-        bool inString = false;
-        bool escaped = false;
-        
-        for (int i = 0; i < json.Length; i++)
-        {
-            char c = json[i];
-            
-            if (escaped)
-            {
-                escaped = false;
-                result.Append(c);
-                continue;
-            }
-            
-            if (c == '\\')
-            {
-                escaped = true;
-                result.Append(c);
-                continue;
-            }
-            
-            if (c == '"')
-            {
-                if (!inString)
-                {
-                    inString = true;
-                    result.Append(c);
-                }
-                else
-                {
-                    bool looksLikeStringEnd = false;
-                    
-                    int checkIndex = i + 1;
-                    while (checkIndex < json.Length && char.IsWhiteSpace(json[checkIndex]))
-                    {
-                        checkIndex++;
-                    }
-                    
-                    if (checkIndex >= json.Length)
-                    {
-                        looksLikeStringEnd = true;
-                    }
-                    else
-                    {
-                        char nextNonWhitespace = json[checkIndex];
-                        looksLikeStringEnd = nextNonWhitespace == ':' || 
-                                            nextNonWhitespace == ',' || 
-                                            nextNonWhitespace == '}' || 
-                                            nextNonWhitespace == ']';
-                    }
-                    
-                    if (looksLikeStringEnd)
-                    {
-                        inString = false;
-                        result.Append(c);
-                    }
-                    else
-                    {
-                        result.Append('\\');
-                        result.Append('"');
-                    }
-                }
-            }
-            else
-            {
-                result.Append(c);
-            }
-        }
-        
-        return result.ToString();
-    }
-
-    private string? ExtractJsonFromMarkdown(string text)
-    {
-        var jsonStart = text.IndexOf("```json");
-        if (jsonStart >= 0)
-        {
-            var contentStart = text.IndexOf('\n', jsonStart) + 1;
-            var contentEnd = text.IndexOf("```", contentStart);
-            if (contentEnd > contentStart)
-            {
-                return text.Substring(contentStart, contentEnd - contentStart).Trim();
-            }
-        }
-
-        jsonStart = text.IndexOf('{');
-        var jsonEnd = text.LastIndexOf('}');
-        if (jsonStart >= 0 && jsonEnd > jsonStart)
-        {
-            return text.Substring(jsonStart, jsonEnd - jsonStart + 1);
-        }
-
-        return null;
     }
 }
