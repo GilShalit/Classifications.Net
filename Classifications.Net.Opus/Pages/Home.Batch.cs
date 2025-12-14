@@ -21,6 +21,12 @@ public partial class Home
     private BatchTimeoutHandler? batchTimeoutHandler;
     private CancellationTokenSource? chunkCancellationTokenSource;
 
+    // Retry configuration for rate limiting
+    private const int MaxChunkRetries = 5;
+    private const int InitialRetryDelayMs = 2000; // 2 seconds
+    private const int MaxRetryDelayMs = 60000; // 60 seconds
+    private const int BaseChunkDelayMs = 1000; // 1 second base delay between chunks
+
     /// <summary>
     /// Start batch processing mode - routes to chunk-based or legacy based on settings
     /// </summary>
@@ -79,6 +85,9 @@ public partial class Home
 
             StartBatchTimeoutTimer();
 
+            // Adaptive delay between chunks - increases if rate limiting is encountered
+            int currentChunkDelayMs = BaseChunkDelayMs;
+
             // Process chunks sequentially
             for (int i = 0; i < chunks.Count; i++)
             {
@@ -95,7 +104,7 @@ public partial class Home
                 currentFileName = $"Processing chunk {i + 1}/{chunks.Count} ({chunk.Count} files)...";
                 StateHasChanged();
 
-                var chunkResponse = await ProcessSingleChunkAsync(
+                var (chunkResponse, wasRateLimited) = await ProcessSingleChunkWithRateLimitInfoAsync(
                     chunk, 
                     prompt, 
                     batchState.GeminiCacheName, 
@@ -107,6 +116,13 @@ public partial class Home
                     // Critical error processing chunk
                     batchState.ErrorMessage = $"Failed to process chunk {i + 1}";
                     break;
+                }
+
+                // If rate limiting was encountered, increase delay for subsequent chunks
+                if (wasRateLimited)
+                {
+                    currentChunkDelayMs = Math.Min(currentChunkDelayMs * 2, MaxRetryDelayMs / 2);
+                    Console.WriteLine($"Rate limiting detected, increasing inter-chunk delay to {currentChunkDelayMs}ms");
                 }
 
                 // Parse and accumulate results
@@ -138,10 +154,10 @@ public partial class Home
 
                 StateHasChanged();
 
-                // Small delay between chunks to avoid rate limiting
+                // Delay between chunks to avoid rate limiting (adaptive based on rate limit encounters)
                 if (i < chunks.Count - 1)
                 {
-                    await Task.Delay(500, chunkCancellationTokenSource?.Token ?? CancellationToken.None);
+                    await Task.Delay(currentChunkDelayMs, chunkCancellationTokenSource?.Token ?? CancellationToken.None);
                 }
             }
 
@@ -209,7 +225,149 @@ public partial class Home
     }
 
     /// <summary>
-    /// Processes a single chunk of files
+    /// Processes a single chunk of files with exponential backoff retry for rate limiting.
+    /// Returns the response and whether rate limiting was encountered.
+    /// </summary>
+    private async Task<(ChunkProcessingResponse? Response, bool WasRateLimited)> ProcessSingleChunkWithRateLimitInfoAsync(
+        List<DriveFile> chunkFiles,
+        string prompt,
+        string? geminiCacheName,
+        int chunkIndex,
+        int totalChunks)
+    {
+        int attempt = 0;
+        int delayMs = InitialRetryDelayMs;
+        bool wasRateLimited = false;
+
+        while (attempt < MaxChunkRetries)
+        {
+            if (chunkCancellationTokenSource?.Token.IsCancellationRequested == true)
+            {
+                return (new ChunkProcessingResponse
+                {
+                    Success = false,
+                    ChunkIndex = chunkIndex,
+                    TotalChunks = totalChunks,
+                    FilesInChunk = chunkFiles.Count,
+                    FailedFiles = chunkFiles.Count,
+                    Errors = chunkFiles.Select(f => new BatchFileError
+                    {
+                        FileId = f.Id,
+                        FileName = f.Name,
+                        Error = "Processing cancelled"
+                    }).ToList(),
+                    Error = "Processing cancelled"
+                }, wasRateLimited);
+            }
+
+            try
+            {
+                var response = await BatchAnalyzerService.ProcessChunkAsync(
+                    chunkFiles,
+                    AuthService.CurrentToken!.AccessToken,
+                    settings.GeminiApiKey,
+                    settings.GeminiModel,
+                    settings.GoogleAppsScriptBatchUrl,
+                    geminiCacheName,
+                    geminiCacheName == null ? prompt : null, // Only send prompt if no cache
+                    chunkIndex,
+                    totalChunks);
+
+                // Check if this is a rate limit error (429)
+                if (!response.Success && IsRateLimitError(response))
+                {
+                    wasRateLimited = true;
+                    attempt++;
+                    if (attempt < MaxChunkRetries)
+                    {
+                        Console.WriteLine($"Rate limit hit for chunk {chunkIndex + 1}, attempt {attempt}/{MaxChunkRetries}. Waiting {delayMs}ms before retry...");
+                        currentFileName = $"Rate limited - waiting {delayMs / 1000}s before retry (attempt {attempt}/{MaxChunkRetries})...";
+                        StateHasChanged();
+
+                        await Task.Delay(delayMs, chunkCancellationTokenSource?.Token ?? CancellationToken.None);
+                        
+                        // Exponential backoff with jitter
+                        delayMs = Math.Min(delayMs * 2, MaxRetryDelayMs);
+                        delayMs += Random.Shared.Next(0, 1000); // Add jitter
+                        continue;
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Chunk {chunkIndex + 1} failed after {MaxChunkRetries} retry attempts due to rate limiting");
+                    }
+                }
+
+                // Handle non-rate-limit errors or successful response
+                if (!response.Success && !string.IsNullOrEmpty(response.Error))
+                {
+                    Console.WriteLine($"Chunk {chunkIndex + 1} processing error: {response.Error}");
+                    
+                    // Still return the response - it may have partial results
+                    if (response.Results.Count == 0 && response.Errors.Count == 0)
+                    {
+                        // Complete failure - add errors for all files in chunk
+                        foreach (var file in chunkFiles)
+                        {
+                            response.Errors.Add(new BatchFileError
+                            {
+                                FileId = file.Id,
+                                FileName = file.Name,
+                                Error = response.Error ?? "Unknown chunk processing error"
+                            });
+                        }
+                        response.FailedFiles = chunkFiles.Count;
+                    }
+                }
+
+                return (response, wasRateLimited);
+            }
+            catch (OperationCanceledException)
+            {
+                throw; // Let cancellation propagate
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Exception processing chunk {chunkIndex + 1}: {ex.Message}");
+                
+                // Return a failed response with all files as errors
+                return (new ChunkProcessingResponse
+                {
+                    Success = false,
+                    ChunkIndex = chunkIndex,
+                    TotalChunks = totalChunks,
+                    FilesInChunk = chunkFiles.Count,
+                    FailedFiles = chunkFiles.Count,
+                    Errors = chunkFiles.Select(f => new BatchFileError
+                    {
+                        FileId = f.Id,
+                        FileName = f.Name,
+                        Error = ex.Message
+                    }).ToList(),
+                    Error = ex.Message
+                }, wasRateLimited);
+            }
+        }
+
+        // Should not reach here, but return failure if we do
+        return (new ChunkProcessingResponse
+        {
+            Success = false,
+            ChunkIndex = chunkIndex,
+            TotalChunks = totalChunks,
+            FilesInChunk = chunkFiles.Count,
+            FailedFiles = chunkFiles.Count,
+            Errors = chunkFiles.Select(f => new BatchFileError
+            {
+                FileId = f.Id,
+                FileName = f.Name,
+                Error = "Max retries exceeded due to rate limiting"
+            }).ToList(),
+            Error = "Max retries exceeded due to rate limiting"
+        }, wasRateLimited);
+    }
+
+    /// <summary>
+    /// Processes a single chunk of files with exponential backoff retry for rate limiting
     /// </summary>
     private async Task<ChunkProcessingResponse?> ProcessSingleChunkAsync(
         List<DriveFile> chunkFiles,
@@ -218,63 +376,26 @@ public partial class Home
         int chunkIndex,
         int totalChunks)
     {
-        try
-        {
-            var response = await BatchAnalyzerService.ProcessChunkAsync(
-                chunkFiles,
-                AuthService.CurrentToken!.AccessToken,
-                settings.GeminiApiKey,
-                settings.GeminiModel,
-                settings.GoogleAppsScriptBatchUrl,
-                geminiCacheName,
-                geminiCacheName == null ? prompt : null, // Only send prompt if no cache
-                chunkIndex,
-                totalChunks);
+        var (response, _) = await ProcessSingleChunkWithRateLimitInfoAsync(
+            chunkFiles, prompt, geminiCacheName, chunkIndex, totalChunks);
+        return response;
+    }
 
-            if (!response.Success && !string.IsNullOrEmpty(response.Error))
-            {
-                Console.WriteLine($"Chunk {chunkIndex + 1} processing error: {response.Error}");
-                
-                // Still return the response - it may have partial results
-                if (response.Results.Count == 0 && response.Errors.Count == 0)
-                {
-                    // Complete failure - add errors for all files in chunk
-                    foreach (var file in chunkFiles)
-                    {
-                        response.Errors.Add(new BatchFileError
-                        {
-                            FileId = file.Id,
-                            FileName = file.Name,
-                            Error = response.Error ?? "Unknown chunk processing error"
-                        });
-                    }
-                    response.FailedFiles = chunkFiles.Count;
-                }
-            }
+    /// <summary>
+    /// Checks if the chunk response error indicates a rate limit (429) error
+    /// </summary>
+    private static bool IsRateLimitError(ChunkProcessingResponse response)
+    {
+        if (string.IsNullOrEmpty(response.Error))
+            return false;
 
-            return response;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Exception processing chunk {chunkIndex + 1}: {ex.Message}");
-            
-            // Return a failed response with all files as errors
-            return new ChunkProcessingResponse
-            {
-                Success = false,
-                ChunkIndex = chunkIndex,
-                TotalChunks = totalChunks,
-                FilesInChunk = chunkFiles.Count,
-                FailedFiles = chunkFiles.Count,
-                Errors = chunkFiles.Select(f => new BatchFileError
-                {
-                    FileId = f.Id,
-                    FileName = f.Name,
-                    Error = ex.Message
-                }).ToList(),
-                Error = ex.Message
-            };
-        }
+        // Check for 429 status code or rate limit keywords in error message
+        var error = response.Error.ToLowerInvariant();
+        return error.Contains("429") || 
+               error.Contains("rate limit") || 
+               error.Contains("quota") ||
+               error.Contains("resource exhausted") ||
+               error.Contains("too many requests");
     }
 
     /// <summary>
