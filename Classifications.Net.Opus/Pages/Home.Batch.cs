@@ -25,36 +25,19 @@ public partial class Home
     /// </summary>
     private async Task StartBatchAnalysis(bool isRetry = false)
     {
-        authError = null;
-        isProcessing = true;
-        runStartTime = DateTime.UtcNow;
-        elapsedTime = TimeSpan.Zero;
+        InitializeAnalysisRun();
         
-        List<DriveFile> files = new();
+        List<DriveFile> files;
         
         if (isRetry)
         {
-            files = errors
-                .Where(e => !e.Error.Contains("exceeds maximum file size", StringComparison.OrdinalIgnoreCase))
-                .Select(e => new DriveFile 
-                { 
-                    Id = e.FileId, 
-                    Name = e.FileName,
-                    Size = "0"
-                }).ToList();
-            
-            errors.Clear();
-            fileProgressList.Clear();
-            currentFileName = "Retrying failed files (batch mode)...";
+            files = GetRetryableFiles();
+            ResetForRetry("Retrying failed files (batch mode)...");
         }
         else
         {
-            results.Clear();
-            errors.Clear();
-            fileProgressList.Clear();
-            processedCount = 0;
-            totalFiles = 0;
-            currentFileName = "Fetching file list...";
+            files = [];
+            ResetForFreshAnalysis("Fetching file list...");
         }
         
         StateHasChanged();
@@ -94,25 +77,7 @@ public partial class Home
             }
 
             // Filter out files that exceed size limit
-            var validFiles = new List<DriveFile>();
-            foreach (var file in files)
-            {
-                if (long.TryParse(file.Size, out var fileSizeBytes) && fileSizeBytes > MaxFileSizeBytes)
-                {
-                    var fileSizeMB = Math.Round(fileSizeBytes / (1024.0 * 1024.0), 1);
-                    errors.Add(new DocumentError
-                    {
-                        FileId = file.Id,
-                        FileName = file.Name,
-                        Error = $"File size ({fileSizeMB} MB) exceeds maximum file size limit of 50 MB",
-                        OccurredAt = DateTime.UtcNow
-                    });
-                }
-                else
-                {
-                    validFiles.Add(file);
-                }
-            }
+            var validFiles = FilterFilesBySize(files);
 
             if (validFiles.Count == 0)
             {
@@ -129,21 +94,7 @@ public partial class Home
                 : throw new InvalidOperationException("No analysis schema loaded");
 
             // Initialize batch state early so progress panel shows immediately
-            batchState = new BatchProcessingState
-            {
-                IsActive = true,
-                BatchId = null, // Will be set after submission
-                ContextCacheId = null,
-                UsesGeminiCache = false,
-                SubmittedAt = DateTime.UtcNow,
-                Status = new BatchJobStatus
-                {
-                    BatchId = "pending",
-                    State = BatchJobState.Processing,
-                    TotalFiles = validFiles.Count,
-                    CompletedFiles = 0
-                }
-            };
+            batchState = CreateInitialBatchState(validFiles.Count);
 
             currentFileName = "Submitting batch...";
             StateHasChanged();
@@ -208,7 +159,7 @@ public partial class Home
             {
                 authError = $"Batch submission failed: {batchResponse.Error}";
                 isProcessing = false;
-                batchState = null;
+                ResetBatchState();
                 StateHasChanged();
                 return;
             }
@@ -233,7 +184,7 @@ public partial class Home
         {
             authError = $"Batch analysis failed: {ex.Message}";
             isProcessing = false;
-            batchState = null;
+            ResetBatchState();
             StateHasChanged();
         }
     }
@@ -318,7 +269,7 @@ public partial class Home
             {
                 authError = $"Failed to fetch batch results: {batchResults.Error}";
                 isProcessing = false;
-                batchState = null;
+                ResetBatchState();
                 await InvokeAsync(StateHasChanged);
                 return;
             }
@@ -355,10 +306,8 @@ public partial class Home
                 Console.WriteLine($"Batch cleanup warning: {cleanupResult.Error}");
             }
 
-            batchState = null;
-            currentBatchFileMap = null;
-            isProcessing = false;
-            currentFileName = null;
+            ResetBatchState();
+            FinalizeAnalysisRun();
 
             await JS.InvokeVoidAsync("stopBatchPolling", status.BatchId);
             await InvokeAsync(StateHasChanged);
@@ -367,7 +316,7 @@ public partial class Home
         {
             authError = $"Error handling batch completion: {ex.Message}";
             isProcessing = false;
-            batchState = null;
+            ResetBatchState();
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -379,6 +328,39 @@ public partial class Home
         batchTimeoutHandler = new BatchTimeoutHandler();
         batchTimeoutHandler.OnTimeout += HandleBatchTimeout;
         batchTimeoutHandler.Start(settings.BatchTimeoutMinutes);
+    }
+
+    /// <summary>
+    /// Creates the initial batch processing state for tracking progress.
+    /// </summary>
+    /// <param name="fileCount">Number of files in the batch.</param>
+    /// <returns>A new BatchProcessingState instance.</returns>
+    private static BatchProcessingState CreateInitialBatchState(int fileCount)
+    {
+        return new BatchProcessingState
+        {
+            IsActive = true,
+            BatchId = null, // Will be set after submission
+            ContextCacheId = null,
+            UsesGeminiCache = false,
+            SubmittedAt = DateTime.UtcNow,
+            Status = new BatchJobStatus
+            {
+                BatchId = "pending",
+                State = BatchJobState.Processing,
+                TotalFiles = fileCount,
+                CompletedFiles = 0
+            }
+        };
+    }
+
+    /// <summary>
+    /// Resets batch-specific state after completion or cancellation.
+    /// </summary>
+    private void ResetBatchState()
+    {
+        batchState = null;
+        currentBatchFileMap = null;
     }
 
     private async Task HandleBatchTimeout()
@@ -394,7 +376,7 @@ public partial class Home
                     await JS.InvokeVoidAsync("stopBatchPolling", batchState.BatchId);
                 }
 
-                batchState = null;
+                ResetBatchState();
                 isProcessing = false;
                 StateHasChanged();
             }
@@ -419,9 +401,8 @@ public partial class Home
         }
         
         StopBatchTimeoutTimer();
-        batchState = null;
-        isProcessing = false;
-        currentFileName = null;
+        ResetBatchState();
+        FinalizeAnalysisRun();
         authError = "Batch processing cancelled";
         StateHasChanged();
     }

@@ -62,6 +62,99 @@ public partial class Home : IDisposable
         !string.IsNullOrEmpty(settings.DriveFolderId) &&
         currentSchema != null;
 
+    /// <summary>
+    /// Initializes state for starting a new analysis run.
+    /// </summary>
+    private void InitializeAnalysisRun()
+    {
+        authError = null;
+        isProcessing = true;
+        runStartTime = DateTime.UtcNow;
+        elapsedTime = TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// Resets state for a fresh analysis (non-retry mode).
+    /// </summary>
+    /// <param name="statusMessage">Initial status message to display.</param>
+    private void ResetForFreshAnalysis(string statusMessage)
+    {
+        results.Clear();
+        errors.Clear();
+        fileProgressList.Clear();
+        processedCount = 0;
+        totalFiles = 0;
+        currentFileName = statusMessage;
+    }
+
+    /// <summary>
+    /// Resets state for retry mode, preserving results but clearing errors.
+    /// </summary>
+    /// <param name="statusMessage">Initial status message to display.</param>
+    private void ResetForRetry(string statusMessage)
+    {
+        errors.Clear();
+        fileProgressList.Clear();
+        currentFileName = statusMessage;
+    }
+
+    /// <summary>
+    /// Extracts retryable files from the current errors list.
+    /// Excludes files that failed due to size limits.
+    /// </summary>
+    /// <returns>List of files that can be retried.</returns>
+    private List<DriveFile> GetRetryableFiles()
+    {
+        return errors
+            .Where(e => !e.Error.Contains("exceeds maximum file size", StringComparison.OrdinalIgnoreCase))
+            .Select(e => new DriveFile
+            {
+                Id = e.FileId,
+                Name = e.FileName,
+                Size = "0" // Size unknown for retry
+            }).ToList();
+    }
+
+    /// <summary>
+    /// Finalizes the analysis run state.
+    /// </summary>
+    private void FinalizeAnalysisRun()
+    {
+        isProcessing = false;
+        currentFileName = null;
+    }
+
+    /// <summary>
+    /// Filters files by size limit, adding errors for oversized files.
+    /// </summary>
+    /// <param name="files">The files to filter.</param>
+    /// <returns>List of files within the size limit.</returns>
+    private List<DriveFile> FilterFilesBySize(List<DriveFile> files)
+    {
+        var validFiles = new List<DriveFile>();
+        
+        foreach (var file in files)
+        {
+            if (long.TryParse(file.Size, out var fileSizeBytes) && fileSizeBytes > MaxFileSizeBytes)
+            {
+                var fileSizeMB = Math.Round(fileSizeBytes / (1024.0 * 1024.0), 1);
+                errors.Add(new DocumentError
+                {
+                    FileId = file.Id,
+                    FileName = file.Name,
+                    Error = $"File size ({fileSizeMB} MB) exceeds maximum file size limit of 50 MB",
+                    OccurredAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                validFiles.Add(file);
+            }
+        }
+        
+        return validFiles;
+    }
+
     // Note: OnInitializedAsync is not called when the component is reused in the same session,
     // e.g., when navigating back to this page. Manual initialization logic should be placed in
     // a separate method and called from OnParametersSetAsync or similar lifecycle method
@@ -148,40 +241,19 @@ public partial class Home : IDisposable
             return;
         }
 
-        authError = null;
-        isProcessing = true;
-        runStartTime = DateTime.UtcNow;
-        elapsedTime = TimeSpan.Zero;
+        InitializeAnalysisRun();
         
-        List<DriveFile> files = new();
+        List<DriveFile> files;
         
         if (isRetry)
         {
-            // Retry mode: process only previously failed files (excluding file size errors)
-            // Capture the failed files before clearing errors, but skip files that failed due to size
-            files = errors
-                .Where(e => !e.Error.Contains("exceeds maximum file size", StringComparison.OrdinalIgnoreCase))
-                .Select(e => new DriveFile 
-                { 
-                    Id = e.FileId, 
-                    Name = e.FileName,
-                    Size = "0" // Size unknown for retry, will be skipped in display
-                }).ToList();
-            
-            // Clear errors and progress but preserve results
-            errors.Clear();
-            fileProgressList.Clear();
-            currentFileName = "Retrying failed files...";
+            files = GetRetryableFiles();
+            ResetForRetry("Retrying failed files...");
         }
         else
         {
-            // Normal mode: clear everything and fetch fresh
-            results.Clear();
-            errors.Clear();
-            fileProgressList.Clear();
-            processedCount = 0;
-            totalFiles = 0;
-            currentFileName = "Fetching file list...";
+            files = new List<DriveFile>();
+            ResetForFreshAnalysis("Fetching file list...");
         }
         
         StateHasChanged();
@@ -320,8 +392,7 @@ public partial class Home : IDisposable
         }
         finally
         {
-            isProcessing = false;
-            currentFileName = null;
+            FinalizeAnalysisRun();
             currentFileStartTime = null;
             StateHasChanged();
         }
