@@ -15,6 +15,11 @@ public class AppSettings
     public string GoogleAppsScriptSequentialUrl { get; set; } = string.Empty;
     public string GoogleAppsScriptBatchUrl { get; set; } = string.Empty;
     
+    /// <summary>
+    /// URL for TrueBatchProcessing.gs script that uses Gemini Batch API
+    /// </summary>
+    public string GoogleAppsScriptTrueBatchUrl { get; set; } = string.Empty;
+    
     public string DriveFolderId { get; set; } = string.Empty;
     public string RootFolderId { get; set; } = string.Empty;
     public int MaxFilesToProcess { get; set; } = 5;
@@ -27,11 +32,24 @@ public class AppSettings
     
     // Batch processing configuration
     public bool UseBatchProcessing { get; set; } = false;
+    
+    /// <summary>
+    /// Use True Batch Processing via Gemini Batch API (asynchronous server-side processing)
+    /// When false and UseBatchProcessing is true, uses chunk-based processing instead
+    /// </summary>
+    public bool UseTrueBatchProcessing { get; set; } = false;
+    
     public int BatchPollingIntervalMs { get; set; } = 30000;
     public int BatchTimeoutMinutes { get; set; } = 180;
     public bool UseContextCaching { get; set; } = true;
     public int ContextCacheTtlSeconds { get; set; } = 7200;
     public int MaxFilesPerBatch { get; set; } = 500;
+    
+    /// <summary>
+    /// Number of files to upload per chunk when using True Batch Processing
+    /// (to avoid GAS 6-minute timeout during file upload phase)
+    /// </summary>
+    public int TrueBatchUploadChunkSize { get; set; } = 50;
 }
 
 /// <summary>

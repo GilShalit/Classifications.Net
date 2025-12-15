@@ -318,6 +318,11 @@ public class BatchProcessingState
     public bool IsActive { get; set; }
     
     /// <summary>
+    /// Whether this is True Batch API processing (vs chunk-based)
+    /// </summary>
+    public bool IsTrueBatch { get; set; }
+    
+    /// <summary>
     /// Current batch ID being processed
     /// </summary>
     public string? BatchId { get; set; }
@@ -363,6 +368,11 @@ public class BatchProcessingState
     public string? ErrorMessage { get; set; }
     
     /// <summary>
+    /// Current status message to display to the user (e.g., "Creating context cache...", "Uploading files...")
+    /// </summary>
+    public string? CurrentStatusMessage { get; set; }
+    
+    /// <summary>
     /// Elapsed time since submission
     /// </summary>
     public TimeSpan Elapsed => SubmittedAt.HasValue 
@@ -372,7 +382,7 @@ public class BatchProcessingState
     // Chunk-based processing properties
     
     /// <summary>
-    /// Gemini cache name for chunk-based processing (e.g., "cachedContents/abc123")
+    /// Gemini cache name for processing (e.g., "cachedContents/abc123")
     /// </summary>
     public string? GeminiCacheName { get; set; }
     
@@ -415,6 +425,23 @@ public class BatchProcessingState
     /// Processing time for last completed chunk in milliseconds
     /// </summary>
     public int? LastChunkProcessingTimeMs { get; set; }
+    
+    // True Batch API specific properties
+    
+    /// <summary>
+    /// Current phase of True Batch processing
+    /// </summary>
+    public TrueBatchPhase CurrentPhase { get; set; }
+    
+    /// <summary>
+    /// Gemini batch job name (e.g., "batches/abc123") for True Batch API
+    /// </summary>
+    public string? GeminiBatchName { get; set; }
+    
+    /// <summary>
+    /// Number of files uploaded to Gemini File API (for progress tracking during upload phase)
+    /// </summary>
+    public int UploadedFilesCount { get; set; }
 }
 
 #region Chunk-Based Processing Models
@@ -586,6 +613,360 @@ public class DeleteContextCacheResponse
     
     [JsonPropertyName("error")]
     public string? Error { get; set; }
+}
+
+#endregion
+
+#region True Batch Processing Models
+
+/// <summary>
+/// Response from true batch file upload to Gemini File API
+/// </summary>
+public class TrueBatchFileUploadResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string? BatchId { get; set; }
+    
+    [JsonPropertyName("uploadedFiles")]
+    public int UploadedFiles { get; set; }
+    
+    [JsonPropertyName("failedFiles")]
+    public int FailedFiles { get; set; }
+    
+    [JsonPropertyName("totalFiles")]
+    public int TotalFiles { get; set; }
+    
+    [JsonPropertyName("fileMappings")]
+    public Dictionary<string, TrueBatchFileMapping>? FileMappings { get; set; }
+    
+    [JsonPropertyName("errors")]
+    public List<BatchFileError> Errors { get; set; } = new();
+    
+    [JsonPropertyName("isComplete")]
+    public bool IsComplete { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// File mapping from Drive file ID to Gemini file URI
+/// </summary>
+public class TrueBatchFileMapping
+{
+    [JsonPropertyName("fileId")]
+    public string FileId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+    
+    [JsonPropertyName("geminiFileUri")]
+    public string GeminiFileUri { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Response from JSONL creation
+/// </summary>
+public class TrueBatchJsonlResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string? BatchId { get; set; }
+    
+    [JsonPropertyName("jsonlLineCount")]
+    public int JsonlLineCount { get; set; }
+    
+    [JsonPropertyName("jsonlContent")]
+    public string? JsonlContent { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Response from true batch job submission
+/// </summary>
+public class TrueBatchSubmissionResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string? BatchId { get; set; }
+    
+    /// <summary>
+    /// Gemini batch job name (e.g., "batches/abc123")
+    /// </summary>
+    [JsonPropertyName("geminiBatchName")]
+    public string? GeminiBatchName { get; set; }
+    
+    /// <summary>
+    /// JSONL file URI in Gemini File API
+    /// </summary>
+    [JsonPropertyName("jsonlFileUri")]
+    public string? JsonlFileUri { get; set; }
+    
+    [JsonPropertyName("submittedAt")]
+    public DateTime? SubmittedAt { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Gemini batch job status from API (Operation resource)
+/// </summary>
+public class GeminiBatchStatus
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("geminiBatchName")]
+    public string? GeminiBatchName { get; set; }
+    
+    /// <summary>
+    /// Operation name (e.g., "batches/xxx")
+    /// </summary>
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
+    
+    /// <summary>
+    /// Whether the long-running operation is complete
+    /// </summary>
+    [JsonPropertyName("done")]
+    public bool Done { get; set; }
+    
+    /// <summary>
+    /// Metadata containing the batch job details
+    /// </summary>
+    [JsonPropertyName("metadata")]
+    public GeminiBatchMetadata? Metadata { get; set; }
+    
+    /// <summary>
+    /// Error if the operation failed
+    /// </summary>
+    [JsonPropertyName("error")]
+    public object? Error { get; set; }
+    
+    /// <summary>
+    /// Response when operation is complete (contains output file info)
+    /// </summary>
+    [JsonPropertyName("response")]
+    public GeminiBatchResponse? Response { get; set; }
+    
+    /// <summary>
+    /// Gets the state from metadata (for backwards compatibility and convenience)
+    /// </summary>
+    [JsonIgnore]
+    public string? State => Metadata?.State;
+    
+    [JsonIgnore]
+    public DateTime? CreateTime => Metadata?.CreateTime;
+    
+    [JsonIgnore]
+    public DateTime? UpdateTime => Metadata?.UpdateTime;
+    
+    /// <summary>
+    /// Maps Gemini batch state to our BatchJobState enum
+    /// </summary>
+    public BatchJobState ToBatchJobState()
+    {
+        // Check Done flag first for definitive completion
+        if (Done && Error != null)
+            return BatchJobState.Failed;
+        if (Done && Response != null)
+            return BatchJobState.Completed;
+            
+        return State?.ToUpper() switch
+        {
+            "PENDING" or "BATCH_STATE_PENDING" => BatchJobState.Pending,
+            "RUNNING" or "BATCH_STATE_RUNNING" => BatchJobState.Processing,
+            "SUCCEEDED" or "BATCH_STATE_SUCCEEDED" => BatchJobState.Completed,
+            "FAILED" or "BATCH_STATE_FAILED" => BatchJobState.Failed,
+            "CANCELLED" or "BATCH_STATE_CANCELLED" => BatchJobState.Cancelled,
+            "BATCH_STATE_EXPIRED" => BatchJobState.Failed,
+            _ => BatchJobState.Pending
+        };
+    }
+}
+
+/// <summary>
+/// Metadata from Gemini Batch API Operation response
+/// </summary>
+public class GeminiBatchMetadata
+{
+    [JsonPropertyName("@type")]
+    public string? Type { get; set; }
+    
+    [JsonPropertyName("model")]
+    public string? Model { get; set; }
+    
+    [JsonPropertyName("displayName")]
+    public string? DisplayName { get; set; }
+    
+    [JsonPropertyName("state")]
+    public string? State { get; set; }
+    
+    [JsonPropertyName("createTime")]
+    public DateTime? CreateTime { get; set; }
+    
+    [JsonPropertyName("updateTime")]
+    public DateTime? UpdateTime { get; set; }
+    
+    [JsonPropertyName("batchStats")]
+    public GeminiBatchStats? BatchStats { get; set; }
+}
+
+/// <summary>
+/// Stats about the batch job
+/// </summary>
+public class GeminiBatchStats
+{
+    // API returns these as strings, not ints
+    [JsonPropertyName("requestCount")]
+    public string? RequestCount { get; set; }
+    
+    [JsonPropertyName("pendingRequestCount")]
+    public string? PendingRequestCount { get; set; }
+    
+    [JsonPropertyName("succeededRequestCount")]
+    public string? SucceededRequestCount { get; set; }
+    
+    [JsonPropertyName("failedRequestCount")]
+    public string? FailedRequestCount { get; set; }
+    
+    // Convenience properties for int access
+    [JsonIgnore]
+    public int TotalRequests => int.TryParse(RequestCount, out var v) ? v : 0;
+    
+    [JsonIgnore]
+    public int CompletedRequests => int.TryParse(SucceededRequestCount, out var v) ? v : 0;
+    
+    [JsonIgnore]
+    public int PendingRequests => int.TryParse(PendingRequestCount, out var v) ? v : 0;
+    
+    [JsonIgnore]
+    public int FailedRequests => int.TryParse(FailedRequestCount, out var v) ? v : 0;
+}
+
+/// <summary>
+/// Response from completed batch operation (contains output file info)
+/// </summary>
+public class GeminiBatchResponse
+{
+    [JsonPropertyName("@type")]
+    public string? Type { get; set; }
+    
+    [JsonPropertyName("fileUri")]
+    public string? FileUri { get; set; }
+    
+    [JsonPropertyName("outputConfig")]
+    public GeminiBatchOutputConfig? OutputConfig { get; set; }
+}
+
+/// <summary>
+/// Output configuration from batch response
+/// </summary>
+public class GeminiBatchOutputConfig
+{
+    [JsonPropertyName("fileName")]
+    public string? FileName { get; set; }
+}
+
+/// <summary>
+/// Response from Gemini batch results retrieval
+/// </summary>
+public class GeminiBatchResultsResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("batchId")]
+    public string? BatchId { get; set; }
+    
+    [JsonPropertyName("geminiBatchName")]
+    public string? GeminiBatchName { get; set; }
+    
+    [JsonPropertyName("state")]
+    public string? State { get; set; }
+    
+    [JsonPropertyName("results")]
+    public List<BatchFileResult> Results { get; set; } = new();
+    
+    [JsonPropertyName("errors")]
+    public List<BatchFileError> Errors { get; set; } = new();
+    
+    [JsonPropertyName("message")]
+    public string? Message { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// Response from cleanup operation
+/// </summary>
+public class TrueBatchCleanupResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+    
+    [JsonPropertyName("cleanedItems")]
+    public List<string> CleanedItems { get; set; } = new();
+    
+    [JsonPropertyName("errors")]
+    public List<string>? Errors { get; set; }
+    
+    [JsonPropertyName("message")]
+    public string? Message { get; set; }
+    
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+#endregion
+
+#region True Batch Phase Tracking
+
+/// <summary>
+/// Phases of True Batch API processing
+/// </summary>
+public enum TrueBatchPhase
+{
+    /// <summary>Initial setup</summary>
+    Initializing,
+    
+    /// <summary>Creating context cache for prompt</summary>
+    CreatingCache,
+    
+    /// <summary>Uploading files to Gemini File API</summary>
+    UploadingFiles,
+    
+    /// <summary>Creating JSONL batch file</summary>
+    CreatingJsonl,
+    
+    /// <summary>Submitting batch job to Gemini</summary>
+    SubmittingBatch,
+    
+    /// <summary>Waiting for batch job to complete</summary>
+    WaitingForCompletion,
+    
+    /// <summary>Retrieving results from completed batch</summary>
+    RetrievingResults,
+    
+    /// <summary>Cleaning up uploaded files</summary>
+    CleaningUp,
+    
+    /// <summary>Processing complete</summary>
+    Completed,
+    
+    /// <summary>Processing failed</summary>
+    Failed
 }
 
 #endregion

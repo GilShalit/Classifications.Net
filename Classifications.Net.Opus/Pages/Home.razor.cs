@@ -48,12 +48,30 @@ public partial class Home : IDisposable
 
     private bool CanStartAnalysis => 
         AuthService.IsAuthenticated &&
-        (settings.UseBatchProcessing 
-            ? !string.IsNullOrEmpty(settings.GoogleAppsScriptBatchUrl) 
-            : !string.IsNullOrEmpty(settings.GoogleAppsScriptSequentialUrl)) &&
+        GetRequiredScriptUrl() != null &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
         !string.IsNullOrEmpty(settings.DriveFolderId) &&
         currentSchema != null;
+
+    /// <summary>
+    /// Gets the required script URL based on current processing mode settings.
+    /// </summary>
+    /// <returns>The appropriate script URL, or null if not configured.</returns>
+    private string? GetRequiredScriptUrl()
+    {
+        if (!settings.UseBatchProcessing)
+        {
+            // Sequential processing
+            return string.IsNullOrEmpty(settings.GoogleAppsScriptSequentialUrl) 
+                ? null 
+                : settings.GoogleAppsScriptSequentialUrl;
+        }
+        
+        // Batch Processing always uses True Batch API
+        return string.IsNullOrEmpty(settings.GoogleAppsScriptTrueBatchUrl) 
+            ? null 
+            : settings.GoogleAppsScriptTrueBatchUrl;
+    }
 
     /// <summary>
     /// Initializes state for starting a new analysis run.

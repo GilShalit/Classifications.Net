@@ -35,28 +35,34 @@
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>
+            
+            <!-- Batch Processing Options -->
             <div class="row g-3">
-                <div class="col-md-6">
+                <div class="col-md-4">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" @bind="Settings.UseBatchProcessing" id="useBatch">
+                        <input class="form-check-input" type="checkbox" checked="@Settings.UseBatchProcessing" @onchange="OnBatchProcessingChanged" id="useBatch">
                         <label class="form-check-label" for="useBatch">
-                            <strong>Batch Processing</strong> — Process all files in parallel (faster)
+                            <strong>Batch Processing</strong>
                         </label>
                     </div>
+                    <div class="form-text ms-4">Process files in parallel using True Batch API (faster, async)</div>
                 </div>
                 @if (Settings.UseBatchProcessing)
                 {
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" @bind="Settings.UseContextCaching" id="useCache">
                             <label class="form-check-label" for="useCache">
-                                Use Context Caching (reduces token costs)
+                                Use Context Caching
                             </label>
                         </div>
+                        <div class="form-text ms-4">Reduces token costs</div>
                     </div>
                 }
             </div>
-            <div class="row g-3">
+            
+            <!-- Script URLs -->
+            <div class="row g-3 mt-2">
                 <div class="col-md-6">
                     <div class="d-flex align-items-center gap-2">
                         <label class="form-label mb-0">Google Apps Script URL (Sequential Processing)</label>
@@ -87,7 +93,7 @@
 
                 <div class="col-md-6">
                     <div class="d-flex align-items-center gap-2">
-                        <label class="form-label mb-0">Google Apps Script URL (Batch Processing)</label>
+                        <label class="form-label mb-0">Google Apps Script URL (Chunk Batch)</label>
                         @if (isCheckingBatchApiVersion)
                         {
                             <div class="spinner" style="width: 0.9rem; height: 0.9rem; border-width: 2px;"></div>
@@ -109,10 +115,64 @@
                     <input type="text" class="form-control" @bind="Settings.GoogleAppsScriptBatchUrl"
                            placeholder="https://script.google.com/macros/s/.../exec" />
                     <div class="form-text">
-                        Deployed <strong>BatchDocumentAnalyzer.gs</strong> (for batch processing)
+                        Deployed <strong>BatchByChunkAnalysis.gs</strong> (for chunk-based batch)
                     </div>
                 </div>
             </div>
+            
+            <!-- True Batch Script URL (shown when Batch Processing is enabled) -->
+            @if (Settings.UseBatchProcessing)
+            {
+                <div class="row g-3 mt-2">
+                    <div class="col-md-6">
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-label mb-0">Google Apps Script URL (TrueBatch API)</label>
+                            @if (isCheckingTrueBatchApiVersion)
+                            {
+                                <div class="spinner" style="width: 0.9rem; height: 0.9rem; border-width: 2px;"></div>
+                            }
+                            else if (!string.IsNullOrEmpty(trueBatchApiVersion))
+                            {
+                                <span class="badge @(trueBatchApiVersion == "error" || trueBatchApiVersion == "unavailable" ? "bg-warning" : "bg-success")">
+                                    API v@(trueBatchApiVersion)
+                                </span>
+                            }
+                            <button type="button" class="btn btn-link btn-sm p-0" @onclick="CheckTrueBatchApiVersion"
+                                    disabled="@(string.IsNullOrEmpty(Settings.GoogleAppsScriptTrueBatchUrl) || isCheckingTrueBatchApiVersion)"
+                                    title="Check API version">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                                </svg>
+                            </button>
+                        </div>
+                        <input type="text" class="form-control" @bind="Settings.GoogleAppsScriptTrueBatchUrl"
+                               placeholder="https://script.google.com/macros/s/.../exec" />
+                        <div class="form-text">
+                            Deployed <strong>TrueBatchProcessing.gs</strong> (TrueBatch API - uses Gemini Batch API)
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Upload Chunk Size</label>
+                        <input type="number" class="form-control" @bind="Settings.TrueBatchUploadChunkSize"
+                               min="10" max="100" />
+                        <div class="form-text">Files per upload chunk</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Batch Timeout (min)</label>
+                        <input type="number" class="form-control" @bind="Settings.BatchTimeoutMinutes"
+                               min="30" max="720" />
+                        <div class="form-text">Max wait time for batch</div>
+                    </div>
+                </div>
+                
+                <div class="alert alert-info mt-3 py-2">
+                    <small>
+                        <strong>True Batch API:</strong> Files are uploaded to Gemini File API, then processed asynchronously via Gemini Batch API.
+                        No rate limits, but results may take longer. Progress bar shows upload phase only; batch execution is server-side.
+                    </small>
+                </div>
+            }
+            
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>

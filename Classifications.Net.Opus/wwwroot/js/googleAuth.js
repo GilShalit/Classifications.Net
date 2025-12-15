@@ -270,6 +270,7 @@ window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3)
     
     // Timeout based on action type:
     // - processChunk: 600s (10 min) - processes up to 10 files with Gemini, can be slow for large PDFs
+    // - uploadFilesToGemini: 900s (15 min) - uploads up to 50 files to Gemini File API, each file needs to be fetched from Drive, uploaded, and polled for ACTIVE state
     // - createContextCache: 120s - creates Gemini cache, usually fast but can vary
     // - submitBatch: 120s - submits batch job
     // - default (checkStatus, getResults, etc.): 60s
@@ -277,6 +278,9 @@ window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3)
     switch (payload.action) {
         case 'processChunk':
             timeoutMs = 600000; // 10 minutes for chunk processing (10 files)
+            break;
+        case 'uploadFilesToGemini':
+            timeoutMs = 900000; // 15 minutes for uploading up to 50 files (each file: fetch from Drive + upload to Gemini + poll for ACTIVE state)
             break;
         case 'createContextCache':
         case 'submitBatch':
@@ -328,6 +332,19 @@ window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3)
             if (error.name === 'AbortError') {
                 lastError = new Error(`Request timed out after ${timeoutMs / 1000}s`);
             }
+            // Check for CORS errors
+            else if (error.message && (
+                error.message.includes('CORS') || 
+                error.message.includes('Access-Control-Allow-Origin') ||
+                error.message.includes('Failed to fetch') ||
+                error.message.includes('network error')
+            )) {
+                // Don't retry CORS errors - they won't resolve with retries
+                return {
+                    success: false,
+                    error: `CORS Error: The Google Apps Script web app is not configured correctly. Please redeploy the web app with "Who has access: Anyone" (not "Anyone with Google account"). The web app URL must end with /exec. Original error: ${error.message}`
+                };
+            }
             
             // Retry on network/fetch errors with exponential backoff
             if (attempt < maxRetries) {
@@ -339,9 +356,21 @@ window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3)
         }
     }
     
+    // Build error message
+    let errorMessage = `Fetch error: ${lastError?.message || 'Unknown error'} (after ${maxRetries} attempts)`;
+    
+    // Check if it's a CORS-related error
+    if (lastError?.message && (
+        lastError.message.includes('CORS') || 
+        lastError.message.includes('Access-Control-Allow-Origin') ||
+        lastError.message.includes('Failed to fetch')
+    )) {
+        errorMessage = `CORS Error: The Google Apps Script web app is not configured correctly. Please redeploy the web app with "Who has access: Anyone" (not "Anyone with Google account"). The web app URL must end with /exec. Original error: ${lastError.message}`;
+    }
+    
     return {
         success: false,
-        error: `Fetch error: ${lastError?.message || 'Unknown error'} (after ${maxRetries} attempts)`
+        error: errorMessage
     };
 };
 

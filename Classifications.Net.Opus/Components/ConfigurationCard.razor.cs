@@ -16,12 +16,15 @@ public partial class ConfigurationCard
     [Parameter] public bool IsExpanded { get; set; }
     [Parameter] public EventCallback<bool> IsExpandedChanged { get; set; }
     [Parameter] public EventCallback<string> OnError { get; set; }
+    [Parameter] public EventCallback OnSettingsChanged { get; set; }
 
     private bool settingsSaved = false;
     private string? sequentialApiVersion;
     private string? batchApiVersion;
+    private string? trueBatchApiVersion;
     private bool isCheckingSequentialApiVersion = false;
     private bool isCheckingBatchApiVersion = false;
+    private bool isCheckingTrueBatchApiVersion = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -38,6 +41,12 @@ public partial class ConfigurationCard
             }
         }
 
+        // Auto-enable True Batch when Batch Processing is enabled
+        if (Settings.UseBatchProcessing)
+        {
+            Settings.UseTrueBatchProcessing = true;
+        }
+
         // Check API versions on initialization if URLs are already set
         if (!string.IsNullOrEmpty(Settings.GoogleAppsScriptSequentialUrl))
         {
@@ -47,6 +56,24 @@ public partial class ConfigurationCard
         {
             _ = CheckBatchApiVersion();
         }
+        if (!string.IsNullOrEmpty(Settings.GoogleAppsScriptTrueBatchUrl))
+        {
+            _ = CheckTrueBatchApiVersion();
+        }
+    }
+
+    /// <summary>
+    /// Handles changes to the Batch Processing checkbox - auto-enables True Batch mode
+    /// </summary>
+    private async Task OnBatchProcessingChanged(ChangeEventArgs e)
+    {
+        Settings.UseBatchProcessing = e.Value is bool value && value;
+        if (Settings.UseBatchProcessing)
+        {
+            Settings.UseTrueBatchProcessing = true; // Auto-enable True Batch
+        }
+        StateHasChanged();
+        await OnSettingsChanged.InvokeAsync(); // Notify parent to re-evaluate state
     }
 
     private async Task SaveSettings()
@@ -65,6 +92,7 @@ public partial class ConfigurationCard
             // Check API versions
             _ = CheckSequentialApiVersion();
             _ = CheckBatchApiVersion();
+            _ = CheckTrueBatchApiVersion();
             
             // Hide the saved message after 2 seconds
             _ = Task.Delay(2000).ContinueWith(_ =>
@@ -157,6 +185,44 @@ public partial class ConfigurationCard
         finally
         {
             isCheckingBatchApiVersion = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CheckTrueBatchApiVersion()
+    {
+        if (string.IsNullOrEmpty(Settings.GoogleAppsScriptTrueBatchUrl))
+        {
+            trueBatchApiVersion = null;
+            return;
+        }
+
+        isCheckingTrueBatchApiVersion = true;
+        StateHasChanged();
+
+        try
+        {
+            var response = await JS.InvokeAsync<JsonElement>("fetchApiVersion", Settings.GoogleAppsScriptTrueBatchUrl);
+            
+            if (response.TryGetProperty("success", out var success) && success.GetBoolean())
+            {
+                if (response.TryGetProperty("version", out var version))
+                {
+                    trueBatchApiVersion = version.GetString();
+                }
+            }
+            else
+            {
+                trueBatchApiVersion = "error";
+            }
+        }
+        catch
+        {
+            trueBatchApiVersion = "unavailable";
+        }
+        finally
+        {
+            isCheckingTrueBatchApiVersion = false;
             StateHasChanged();
         }
     }

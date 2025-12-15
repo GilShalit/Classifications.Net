@@ -21,7 +21,8 @@
     <ConfigurationCard Settings="settings"
                        IsExpanded="settingsExpanded"
                        IsExpandedChanged="@((value) => settingsExpanded = value)"
-                       OnError="@((error) => authError = error)" />
+                       OnError="@((error) => authError = error)"
+                       OnSettingsChanged="StateHasChanged" />
 
     <!-- Schema Configuration Card -->
     <SchemaConfigCard Schema="currentSchema"
