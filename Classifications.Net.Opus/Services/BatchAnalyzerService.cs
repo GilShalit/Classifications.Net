@@ -1023,9 +1023,13 @@ public class BatchAnalyzerService : IBatchAnalyzerService
         try
         {
             using var httpClient = new HttpClient();
-            // Download the output file directly from Gemini File API
-            var url = $"https://generativelanguage.googleapis.com/v1beta/{responsesFile}?key={geminiApiKey}&alt=media";
+        
+            // Use the :download action endpoint to bypass the 40-character file ID validation bug
+            // Format: files/batch-xxx:download instead of files/batch-xxx
+            var url = $"https://generativelanguage.googleapis.com/v1beta/{responsesFile}:download?alt=media";
             
+            // Use header-based auth instead of query parameter
+            httpClient.DefaultRequestHeaders.Add("x-goog-api-key", geminiApiKey);            
             Console.WriteLine($"[BatchResults] Downloading results from: {responsesFile}");
             
             var response = await httpClient.GetAsync(url);

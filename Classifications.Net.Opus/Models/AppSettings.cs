@@ -40,7 +40,7 @@ public class AppSettings
     public bool UseTrueBatchProcessing { get; set; } = false;
     
     public int BatchPollingIntervalMs { get; set; } = 30000;
-    public int BatchTimeoutMinutes { get; set; } = 180;
+    public int BatchTimeoutMinutes { get; set; } = 1200;
     public bool UseContextCaching { get; set; } = true;
     public int ContextCacheTtlSeconds { get; set; } = 7200;
     public int MaxFilesPerBatch { get; set; } = 500;
