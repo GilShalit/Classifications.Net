@@ -332,21 +332,22 @@ window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3)
             if (error.name === 'AbortError') {
                 lastError = new Error(`Request timed out after ${timeoutMs / 1000}s`);
             }
-            // Check for CORS errors
+            // Check for definitive CORS configuration errors (not transient failures)
+            // Note: "Failed to fetch" can be transient (GAS timeout, rate limit, etc.)
+            // not just CORS config issues, so we should retry those.
             else if (error.message && (
-                error.message.includes('CORS') || 
-                error.message.includes('Access-Control-Allow-Origin') ||
-                error.message.includes('Failed to fetch') ||
-                error.message.includes('network error')
+                error.message.includes('blocked by CORS policy') ||
+                error.message.includes('Access-Control-Allow-Origin')
             )) {
-                // Don't retry CORS errors - they won't resolve with retries
+                // True CORS config error - don't retry, these won't resolve
                 return {
                     success: false,
                     error: `CORS Error: The Google Apps Script web app is not configured correctly. Please redeploy the web app with "Who has access: Anyone" (not "Anyone with Google account"). The web app URL must end with /exec. Original error: ${error.message}`
                 };
             }
             
-            // Retry on network/fetch errors with exponential backoff
+            // Retry on network/fetch errors (including "Failed to fetch") with exponential backoff
+            // These can be transient GAS failures that resolve on retry
             if (attempt < maxRetries) {
                 const delayMs = 2000 * Math.pow(2, attempt - 1);
                 console.log(`Batch fetch attempt ${attempt} failed: ${lastError.message}. Retrying in ${delayMs}ms...`);
@@ -356,16 +357,23 @@ window.callBatchAppsScript = async function (scriptUrl, payload, maxRetries = 3)
         }
     }
     
-    // Build error message
-    let errorMessage = `Fetch error: ${lastError?.message || 'Unknown error'} (after ${maxRetries} attempts)`;
+    // Build error message based on error type
+    let errorMessage;
     
-    // Check if it's a CORS-related error
     if (lastError?.message && (
-        lastError.message.includes('CORS') || 
-        lastError.message.includes('Access-Control-Allow-Origin') ||
-        lastError.message.includes('Failed to fetch')
+        lastError.message.includes('blocked by CORS policy') ||
+        lastError.message.includes('Access-Control-Allow-Origin')
     )) {
+        // Definitive CORS configuration error
         errorMessage = `CORS Error: The Google Apps Script web app is not configured correctly. Please redeploy the web app with "Who has access: Anyone" (not "Anyone with Google account"). The web app URL must end with /exec. Original error: ${lastError.message}`;
+    } else if (lastError?.message && (
+        lastError.message.includes('Failed to fetch') ||
+        lastError.message.includes('network error')
+    )) {
+        // Transient network/GAS failure after all retries exhausted
+        errorMessage = `Network error after ${maxRetries} attempts: ${lastError.message}. This may be due to Google Apps Script rate limits or temporary service issues. Please wait a moment and try again.`;
+    } else {
+        errorMessage = `Fetch error: ${lastError?.message || 'Unknown error'} (after ${maxRetries} attempts)`;
     }
     
     return {
