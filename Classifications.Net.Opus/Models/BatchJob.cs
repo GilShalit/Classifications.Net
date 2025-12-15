@@ -442,6 +442,11 @@ public class BatchProcessingState
     /// Number of files uploaded to Gemini File API (for progress tracking during upload phase)
     /// </summary>
     public int UploadedFilesCount { get; set; }
+    
+    /// <summary>
+    /// Line mapping for correlating JSONL output lines to files (for C#-based result parsing)
+    /// </summary>
+    public List<LineMappingEntry>? LineMapping { get; set; }
 }
 
 #region Chunk-Based Processing Models
@@ -684,8 +689,32 @@ public class TrueBatchJsonlResponse
     [JsonPropertyName("jsonlContent")]
     public string? JsonlContent { get; set; }
     
+    /// <summary>
+    /// Mapping of JSONL line indices to file IDs for result correlation
+    /// </summary>
+    [JsonPropertyName("lineMapping")]
+    public List<LineMappingEntry>? LineMapping { get; set; }
+    
     [JsonPropertyName("error")]
     public string? Error { get; set; }
+}
+
+/// <summary>
+/// Entry mapping a JSONL line index to a file
+/// </summary>
+public class LineMappingEntry
+{
+    [JsonPropertyName("lineIndex")]
+    public int LineIndex { get; set; }
+    
+    [JsonPropertyName("fileId")]
+    public string FileId { get; set; } = string.Empty;
+    
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+    
+    [JsonPropertyName("geminiFileUri")]
+    public string? GeminiFileUri { get; set; }
 }
 
 /// <summary>
@@ -820,6 +849,21 @@ public class GeminiBatchMetadata
     
     [JsonPropertyName("batchStats")]
     public GeminiBatchStats? BatchStats { get; set; }
+    
+    /// <summary>
+    /// Output configuration containing the responses file location
+    /// </summary>
+    [JsonPropertyName("output")]
+    public GeminiBatchOutput? Output { get; set; }
+}
+
+/// <summary>
+/// Output info from batch metadata (contains responsesFile)
+/// </summary>
+public class GeminiBatchOutput
+{
+    [JsonPropertyName("responsesFile")]
+    public string? ResponsesFile { get; set; }
 }
 
 /// <summary>
@@ -834,8 +878,9 @@ public class GeminiBatchStats
     [JsonPropertyName("pendingRequestCount")]
     public string? PendingRequestCount { get; set; }
     
-    [JsonPropertyName("succeededRequestCount")]
-    public string? SucceededRequestCount { get; set; }
+    // API returns "successfulRequestCount" not "succeededRequestCount"
+    [JsonPropertyName("successfulRequestCount")]
+    public string? SuccessfulRequestCount { get; set; }
     
     [JsonPropertyName("failedRequestCount")]
     public string? FailedRequestCount { get; set; }
@@ -845,7 +890,7 @@ public class GeminiBatchStats
     public int TotalRequests => int.TryParse(RequestCount, out var v) ? v : 0;
     
     [JsonIgnore]
-    public int CompletedRequests => int.TryParse(SucceededRequestCount, out var v) ? v : 0;
+    public int CompletedRequests => int.TryParse(SuccessfulRequestCount, out var v) ? v : 0;
     
     [JsonIgnore]
     public int PendingRequests => int.TryParse(PendingRequestCount, out var v) ? v : 0;
@@ -864,6 +909,13 @@ public class GeminiBatchResponse
     
     [JsonPropertyName("fileUri")]
     public string? FileUri { get; set; }
+    
+    /// <summary>
+    /// The output file containing batch results (e.g., "files/batch-xxx")
+    /// This is the actual field name returned by the Gemini API
+    /// </summary>
+    [JsonPropertyName("responsesFile")]
+    public string? ResponsesFile { get; set; }
     
     [JsonPropertyName("outputConfig")]
     public GeminiBatchOutputConfig? OutputConfig { get; set; }

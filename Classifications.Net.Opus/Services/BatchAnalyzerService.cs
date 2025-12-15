@@ -174,6 +174,15 @@ public interface IBatchAnalyzerService
         string scriptUrl);
 
     /// <summary>
+    /// Gets batch results directly from Gemini File API (no GAS dependency)
+    /// </summary>
+    Task<GeminiBatchResultsResponse> GetBatchResultsDirectAsync(
+        string responsesFile,
+        string geminiApiKey,
+        string batchId,
+        List<LineMappingEntry> lineMapping);
+
+    /// <summary>
     /// Cleans up uploaded files from Gemini File API
     /// </summary>
     Task<TrueBatchCleanupResponse> CleanupGeminiBatchFilesAsync(
@@ -1000,6 +1009,177 @@ public class BatchAnalyzerService : IBatchAnalyzerService
                 Error = $"Exception getting batch results: {ex.Message}"
             };
         }
+    }
+
+    /// <summary>
+    /// Gets batch results directly from Gemini File API without GAS dependency
+    /// </summary>
+    public async Task<GeminiBatchResultsResponse> GetBatchResultsDirectAsync(
+        string responsesFile,
+        string geminiApiKey,
+        string batchId,
+        List<LineMappingEntry> lineMapping)
+    {
+        try
+        {
+            using var httpClient = new HttpClient();
+            // Download the output file directly from Gemini File API
+            var url = $"https://generativelanguage.googleapis.com/v1beta/{responsesFile}?key={geminiApiKey}&alt=media";
+            
+            Console.WriteLine($"[BatchResults] Downloading results from: {responsesFile}");
+            
+            var response = await httpClient.GetAsync(url);
+            var content = await response.Content.ReadAsStringAsync();
+            
+            if (!response.IsSuccessStatusCode)
+            {
+                Console.WriteLine($"[BatchResults] Failed to download: {response.StatusCode} - {content}");
+                return new GeminiBatchResultsResponse
+                {
+                    Success = false,
+                    BatchId = batchId,
+                    Error = $"Failed to download results: {response.StatusCode} - {content.Substring(0, Math.Min(200, content.Length))}"
+                };
+            }
+            
+            Console.WriteLine($"[BatchResults] Downloaded {content.Length} bytes");
+            
+            // Parse JSONL content
+            var lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var results = new List<BatchFileResult>();
+            var errors = new List<BatchFileError>();
+            
+            Console.WriteLine($"[BatchResults] Parsing {lines.Length} result lines with {lineMapping?.Count ?? 0} mappings");
+            
+            for (int i = 0; i < lines.Length; i++)
+            {
+                // Get file info from line mapping
+                var mapping = lineMapping != null && i < lineMapping.Count ? lineMapping[i] : null;
+                var fileId = mapping?.FileId ?? $"line-{i}";
+                var fileName = mapping?.FileName ?? "unknown";
+                
+                try
+                {
+                    using var doc = JsonDocument.Parse(lines[i]);
+                    var root = doc.RootElement;
+                    
+                    // Check for error in response
+                    if (root.TryGetProperty("error", out var errorProp))
+                    {
+                        var errorMessage = errorProp.TryGetProperty("message", out var msgProp) 
+                            ? msgProp.GetString() 
+                            : errorProp.GetRawText();
+                        
+                        errors.Add(new BatchFileError
+                        {
+                            FileId = fileId,
+                            FileName = fileName,
+                            Error = errorMessage ?? "Unknown error"
+                        });
+                        continue;
+                    }
+                    
+                    // Extract text from GenerateContentResponse structure
+                    var rawText = ExtractTextFromBatchResponse(root);
+                    
+                    if (rawText != null)
+                    {
+                        results.Add(new BatchFileResult
+                        {
+                            FileId = fileId,
+                            FileName = fileName,
+                            RawText = rawText,
+                            ProcessedAt = DateTime.UtcNow
+                        });
+                    }
+                    else
+                    {
+                        errors.Add(new BatchFileError
+                        {
+                            FileId = fileId,
+                            FileName = fileName,
+                            Error = "No text content in response"
+                        });
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    Console.WriteLine($"[BatchResults] JSON parse error for line {i}: {ex.Message}");
+                    errors.Add(new BatchFileError
+                    {
+                        FileId = fileId,
+                        FileName = fileName,
+                        Error = $"JSON parse error: {ex.Message}"
+                    });
+                }
+            }
+            
+            Console.WriteLine($"[BatchResults] Parsed {results.Count} results, {errors.Count} errors");
+            
+            return new GeminiBatchResultsResponse
+            {
+                Success = true,
+                BatchId = batchId,
+                Results = results,
+                Errors = errors,
+                State = "SUCCEEDED"
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[BatchResults] Exception: {ex.Message}");
+            return new GeminiBatchResultsResponse
+            {
+                Success = false,
+                BatchId = batchId,
+                Error = $"Exception getting batch results: {ex.Message}"
+            };
+        }
+    }
+
+    /// <summary>
+    /// Extracts text content from a Gemini GenerateContentResponse
+    /// </summary>
+    private static string? ExtractTextFromBatchResponse(JsonElement root)
+    {
+        try
+        {
+            // Standard GenerateContentResponse structure: candidates[0].content.parts[0].text
+            if (root.TryGetProperty("candidates", out var candidates) && 
+                candidates.GetArrayLength() > 0)
+            {
+                var candidate = candidates[0];
+                if (candidate.TryGetProperty("content", out var contentProp) &&
+                    contentProp.TryGetProperty("parts", out var parts) &&
+                    parts.GetArrayLength() > 0)
+                {
+                    var part = parts[0];
+                    if (part.TryGetProperty("text", out var textProp))
+                    {
+                        return textProp.GetString();
+                    }
+                }
+            }
+            
+            // Try alternative structures
+            if (root.TryGetProperty("text", out var directText))
+            {
+                return directText.GetString();
+            }
+            
+            if (root.TryGetProperty("content", out var directContent))
+            {
+                return directContent.ValueKind == JsonValueKind.String 
+                    ? directContent.GetString() 
+                    : directContent.GetRawText();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[BatchResults] Error extracting text: {ex.Message}");
+        }
+        
+        return null;
     }
 
     /// <summary>

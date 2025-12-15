@@ -270,6 +270,10 @@ public partial class Home
                 return;
             }
             
+            // Store line mapping for C#-based result parsing (no GAS dependency)
+            batchState.LineMapping = jsonlResponse.LineMapping;
+            Console.WriteLine($"[JSONL] Stored {jsonlResponse.LineMapping?.Count ?? 0} line mappings for result correlation");
+            
             // Debug: Log the JSONL content to verify format
             Console.WriteLine($"[JSONL DEBUG] Line count: {jsonlResponse.JsonlLineCount}");
             var firstLine = jsonlResponse.JsonlContent?.Split('\n').FirstOrDefault();
@@ -419,7 +423,13 @@ public partial class Home
                 {
                     Console.WriteLine($"[BatchPoll] Batch completed. Done={status.Done}, State={status.State}");
                     batchState.CurrentPhase = TrueBatchPhase.RetrievingResults;
-                    await GetTrueBatchResultsAsync(geminiBatchName, batchId);
+                    
+                    // Get responsesFile from the poll response
+                    var responsesFile = status.Response?.ResponsesFile 
+                                     ?? status.Metadata?.Output?.ResponsesFile;
+                    Console.WriteLine($"[BatchPoll] ResponsesFile: {responsesFile}");
+                    
+                    await GetTrueBatchResultsAsync(geminiBatchName, batchId, responsesFile);
                     break;
                 }
                 
@@ -440,7 +450,7 @@ public partial class Home
     /// <summary>
     /// Retrieves and parses results from completed batch job
     /// </summary>
-    private async Task GetTrueBatchResultsAsync(string geminiBatchName, string batchId)
+    private async Task GetTrueBatchResultsAsync(string geminiBatchName, string batchId, string? responsesFile)
     {
         try
         {
@@ -448,12 +458,28 @@ public partial class Home
             batchState!.CurrentStatusMessage = currentFileName;
             StateHasChanged();
             
-            // Use the GAS script to get results (it has access to file mappings)
-            var resultsResponse = await BatchAnalyzerService.GetGeminiBatchResultsViaScriptAsync(
-                geminiBatchName,
-                settings.GeminiApiKey,
-                batchId,
-                settings.GoogleAppsScriptTrueBatchUrl);
+            GeminiBatchResultsResponse resultsResponse;
+            
+            // Use direct C# method if we have responsesFile and lineMapping (no GAS dependency)
+            if (!string.IsNullOrEmpty(responsesFile) && batchState.LineMapping != null && batchState.LineMapping.Count > 0)
+            {
+                Console.WriteLine($"[BatchResults] Using direct C# method with {batchState.LineMapping.Count} mappings");
+                resultsResponse = await BatchAnalyzerService.GetBatchResultsDirectAsync(
+                    responsesFile,
+                    settings.GeminiApiKey,
+                    batchId,
+                    batchState.LineMapping);
+            }
+            else
+            {
+                // Fallback to GAS script if direct method can't be used
+                Console.WriteLine($"[BatchResults] Falling back to GAS script (responsesFile: {responsesFile}, mappings: {batchState.LineMapping?.Count ?? 0})");
+                resultsResponse = await BatchAnalyzerService.GetGeminiBatchResultsViaScriptAsync(
+                    geminiBatchName,
+                    settings.GeminiApiKey,
+                    batchId,
+                    settings.GoogleAppsScriptTrueBatchUrl);
+            }
             
             if (!resultsResponse.Success)
             {
@@ -489,6 +515,10 @@ public partial class Home
                 {
                     fileProgressList.Add(new FileProgress(error.FileName, null, false, false));
                 }
+            }
+            else
+            {
+                Console.WriteLine($"[BatchResults] Warning: No results or errors returned. Response message: {resultsResponse.Message}");
             }
             
             // Phase 6: Cleanup
