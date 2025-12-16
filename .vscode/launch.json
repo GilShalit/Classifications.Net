@@ -8,6 +8,12 @@
             "cwd": "${workspaceFolder}/Classifications.Net.Opus",
             "url": "https://localhost:7219",
             "browser": "chrome"
+        },
+        {
+            "name": "Attach to .NET Functions",
+            "type": "coreclr",
+            "request": "attach",
+            "processId": "${command:azureFunctions.pickProcess}"
         }
     ]
 }
