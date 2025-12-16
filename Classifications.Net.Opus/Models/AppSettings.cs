@@ -9,6 +9,16 @@ public class AppSettings
     public string GeminiApiKey { get; set; } = string.Empty;
     public string GeminiModel { get; set; } = "gemini-2.5-flash";
     
+    /// <summary>
+    /// Azure Functions API base URL (e.g., "http://localhost:7071/api" or "https://your-func.azurewebsites.net/api")
+    /// </summary>
+    public string AzureFunctionBaseUrl { get; set; } = string.Empty;
+    
+    /// <summary>
+    /// Whether to use Azure Functions API instead of Google Apps Script
+    /// </summary>
+    public bool UseAzureFunctions { get; set; } = false;
+    
     [Obsolete("Use GoogleAppsScriptSequentialUrl or GoogleAppsScriptBatchUrl instead")]
     public string GoogleAppsScriptUrl { get; set; } = string.Empty;
     

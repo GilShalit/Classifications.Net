@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Classifications.Net.Api": {
+      "commandName": "Project",
+      "commandLineArgs": "--port 7165",
+      "launchBrowser": false
+    }
+  }
+}

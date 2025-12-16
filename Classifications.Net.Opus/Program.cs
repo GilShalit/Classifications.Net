@@ -25,4 +25,8 @@ builder.Services.AddScoped<ISchemaStorageService, SchemaStorageService>();
 builder.Services.AddScoped<IPromptGeneratorService, PromptGeneratorService>();
 builder.Services.AddScoped<ICsvExportService, CsvExportService>();
 
+// Azure Functions API services
+builder.Services.AddScoped<IAzureDocumentAnalyzerService, AzureDocumentAnalyzerService>();
+builder.Services.AddScoped<IAzureBatchAnalyzerService, AzureBatchAnalyzerService>();
+
 await builder.Build().RunAsync();

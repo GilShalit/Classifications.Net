@@ -36,6 +36,32 @@
                 <hr class="my-2 border-2" />
             </div>
             
+            <!-- API Backend Selection -->
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" @bind="Settings.UseAzureFunctions" id="useAzure">
+                        <label class="form-check-label" for="useAzure">
+                            <strong>Use Azure Functions API</strong>
+                        </label>
+                    </div>
+                    <div class="form-text ms-4">Use Azure Functions instead of Google Apps Script</div>
+                </div>
+                @if (Settings.UseAzureFunctions)
+                {
+                    <div class="col-md-8">
+                        <label class="form-label">Azure Function Base URL</label>
+                        <input type="text" class="form-control" @bind="Settings.AzureFunctionBaseUrl"
+                               placeholder="http://localhost:7071/api or https://your-func.azurewebsites.net/api" />
+                        <div class="form-text">Base URL for Azure Functions API endpoints</div>
+                    </div>
+                }
+            </div>
+            
+            <div class="col-12">
+                <hr class="my-2 border-2" />
+            </div>
+            
             <!-- Batch Processing Options -->
             <div class="row g-3">
                 <div class="col-md-4">

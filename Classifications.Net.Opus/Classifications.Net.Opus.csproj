@@ -7,7 +7,7 @@
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     
     <!-- Version Information -->
-    <Version>1.5.3</Version>
+    <Version>2.0.0</Version>
     <AssemblyTitle>Classifications.Net Document Analyzer</AssemblyTitle>
     <Product>Document Analyzer</Product>
     <Description>AI-powered PDF document classification and analysis tool</Description>
@@ -19,6 +19,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="9.0.10" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="9.0.10" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Classifications.Net.Shared\Classifications.Net.Shared.csproj" />
   </ItemGroup>
 
 </Project>

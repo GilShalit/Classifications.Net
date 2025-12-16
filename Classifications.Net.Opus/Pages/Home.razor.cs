@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Text.Json;
+using SharedModels = Classifications.Net.Shared.Models;
 
 namespace Classifications.Net.Opus.Pages;
 
@@ -14,6 +15,8 @@ public partial class Home : IDisposable
     [Inject] private IGoogleAuthService AuthService { get; set; } = default!;
     [Inject] private IGoogleDriveService DriveService { get; set; } = default!;
     [Inject] private IDocumentAnalyzerService AnalyzerService { get; set; } = default!;
+    [Inject] private IAzureDocumentAnalyzerService AzureAnalyzerService { get; set; } = default!;
+    [Inject] private IAzureBatchAnalyzerService AzureBatchService { get; set; } = default!;
     [Inject] private ILocalStorageService LocalStorage { get; set; } = default!;
     [Inject] private ISchemaStorageService SchemaStorage { get; set; } = default!;
     [Inject] private IPromptGeneratorService PromptGenerator { get; set; } = default!;
@@ -48,10 +51,22 @@ public partial class Home : IDisposable
 
     private bool CanStartAnalysis => 
         AuthService.IsAuthenticated &&
-        GetRequiredScriptUrl() != null &&
+        IsBackendConfigured() &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
         !string.IsNullOrEmpty(settings.DriveFolderId) &&
         currentSchema != null;
+
+    /// <summary>
+    /// Checks if the backend (Azure Functions or GAS) is properly configured.
+    /// </summary>
+    private bool IsBackendConfigured()
+    {
+        if (settings.UseAzureFunctions)
+        {
+            return !string.IsNullOrEmpty(settings.AzureFunctionBaseUrl);
+        }
+        return GetRequiredScriptUrl() != null;
+    }
 
     /// <summary>
     /// Gets the required script URL based on current processing mode settings.
@@ -328,13 +343,21 @@ public partial class Home : IDisposable
                     continue; // Skip to next file
                 }
 
-                var (result, analysisError) = await AnalyzerService.AnalyzeDocumentAsync(
-                    file,
-                    AuthService.CurrentToken!.AccessToken,
-                    settings.GeminiApiKey,
-                    settings.GeminiModel,
-                    settings.GoogleAppsScriptSequentialUrl,
-                    prompt);
+                (DocumentResult? result, DocumentError? analysisError) = settings.UseAzureFunctions
+                    ? await AzureAnalyzerService.AnalyzeDocumentAsync(
+                        ToSharedDriveFile(file),
+                        AuthService.CurrentToken!.AccessToken,
+                        settings.GeminiApiKey,
+                        settings.GeminiModel,
+                        settings.AzureFunctionBaseUrl,
+                        prompt)
+                    : await AnalyzerService.AnalyzeDocumentAsync(
+                        file,
+                        AuthService.CurrentToken!.AccessToken,
+                        settings.GeminiApiKey,
+                        settings.GeminiModel,
+                        settings.GoogleAppsScriptSequentialUrl,
+                        prompt);
 
                 var duration = DateTime.UtcNow - currentFileStartTime.Value;
                 
@@ -399,6 +422,22 @@ public partial class Home : IDisposable
         progressExpanded = false;
 
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Converts local DriveFile to shared model DriveFile for Azure services
+    /// </summary>
+    private static SharedModels.DriveFile ToSharedDriveFile(DriveFile file)
+    {
+        return new SharedModels.DriveFile
+        {
+            Id = file.Id,
+            Name = file.Name,
+            MimeType = file.MimeType,
+            Size = file.Size,
+            CreatedTime = file.CreatedTime,
+            ModifiedTime = file.ModifiedTime
+        };
     }
 
     public void Dispose()
