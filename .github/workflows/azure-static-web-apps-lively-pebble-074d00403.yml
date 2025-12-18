@@ -14,43 +14,29 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
     name: Build and Deploy Job
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v3
         with:
           submodules: true
           lfs: false
-
-      # 🔧 Ensure correct .NET SDK is available
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '9.0.x'
-
-      # 🧱 Explicitly publish the Blazor WebAssembly app
-      - name: Publish Blazor WASM
-        run: dotnet publish Classifications.Net.Opus/Classifications.Net.Opus.csproj -c Release
-
-      # 🚀 Deploy published output to Azure Static Web Apps
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_LIVELY_PEBBLE_074D00403 }}
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }} # Used for Github integrations (i.e. PR comments)
           action: "upload"
-
-          # 📁 App configuration
-          app_location: "Classifications.Net.Opus"
-          api_location: "Classifications.Net.Opus.Api"
-          output_location: "bin/Release/net9.0/publish/wwwroot"
+          ###### Repository/Build Configurations - These values can be configured to match your app requirements. ######
+          # For more information regarding Static Web App workflow configurations, please visit: https://aka.ms/swaworkflowconfig
+          app_location: "./Classifications.Net.Opus" # App source code path
+          api_location: "./Classifications.Net.Opus.Api" # Api source code path - optional
+          output_location: "bin/Release/net9.0/publish/wwwroot" # Built app content directory - optional
+          ###### End of Repository/Build Configurations ######
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest
     name: Close Pull Request Job
-
     steps:
       - name: Close Pull Request
         id: closepullrequest
@@ -58,3 +44,5 @@ jobs:
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_LIVELY_PEBBLE_074D00403 }}
           action: "close"
+
+
