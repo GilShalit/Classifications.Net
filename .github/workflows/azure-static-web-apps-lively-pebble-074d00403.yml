@@ -26,12 +26,7 @@ jobs:
           dotnet-version: '9.0.x'
 
       - name: Build Blazor App
-        run: |
-          dotnet publish ./Classifications.Net.Opus -c Release -o ./publish
-          echo "=== Published output ==="
-          ls -la ./publish/wwwroot/
-          echo "=== Check for index.html ==="
-          ls -la ./publish/wwwroot/index.html || echo "index.html not found"
+        run: dotnet publish ./Classifications.Net.Opus -c Release -o ./publish
 
       - name: Build And Deploy
         id: builddeploy
