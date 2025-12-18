@@ -177,7 +177,7 @@ function callGeminiApi(base64Content, mimeType, apiKey, prompt, modelName) {
       temperature: 0.1,
       topK: 32,
       topP: 1,
-      maxOutputTokens: 32768,
+      maxOutputTokens: 49152,
       responseMimeType: "application/json"
     }
   };
@@ -258,7 +258,7 @@ function executeGeminiRequest(url, requestBody, attempt) {
   const finishReason = candidate.finishReason;
   
   if (finishReason === 'MAX_TOKENS') {
-    const error = new Error('Response truncated: output exceeded maxOutputTokens (32768). Consider simplifying the schema or reducing maxItems limits.');
+    const error = new Error('Response truncated: output exceeded maxOutputTokens (49152 - 48k). Consider simplifying the schema or reducing maxItems limits.');
     error.isRetryable = true;
     error.maxRetries = 1; // Only retry once for token limit errors
     throw error;
