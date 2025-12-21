@@ -35,7 +35,7 @@
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>
-            
+
             <!-- API Backend Selection -->
             <div class="row g-3">
                 <div class="col-md-4">
@@ -57,11 +57,11 @@
                     </div>
                 }
             </div>
-            
+
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>
-            
+
             <!-- Batch Processing Options -->
             <div class="row g-3">
                 <div class="col-md-4">
@@ -86,69 +86,75 @@
                     </div>
                 }
             </div>
-            
+
             <!-- Script URLs -->
-            <div class="row g-3 mt-2">
-                <div class="col-md-6">
-                    <div class="d-flex align-items-center gap-2">
-                        <label class="form-label mb-0">Google Apps Script URL (Sequential Processing)</label>
-                        @if (isCheckingSequentialApiVersion)
-                        {
-                            <div class="spinner" style="width: 0.9rem; height: 0.9rem; border-width: 2px;"></div>
-                        }
-                        else if (!string.IsNullOrEmpty(sequentialApiVersion))
-                        {
-                            <span class="badge @(sequentialApiVersion == "error" || sequentialApiVersion == "unavailable" ? "bg-warning" : "bg-success")">
-                                API v@(sequentialApiVersion)
-                            </span>
-                        }
-                        <button type="button" class="btn btn-link btn-sm p-0" @onclick="CheckSequentialApiVersion"
-                                disabled="@(string.IsNullOrEmpty(Settings.GoogleAppsScriptSequentialUrl) || isCheckingSequentialApiVersion)"
-                                title="Check API version">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                            </svg>
-                        </button>
-                    </div>
-                    <input type="text" class="form-control" @bind="Settings.GoogleAppsScriptSequentialUrl"
-                           placeholder="https://script.google.com/macros/s/.../exec" />
-                    <div class="form-text">
-                        Deployed <strong>DocumentAnalyzer.gs</strong> (for sequential processing)
-                    </div>
-                </div>
-            </div>
-            
-            <!-- True Batch Script URL (shown when Batch Processing is enabled) -->
-            @if (Settings.UseBatchProcessing)
+            @if (!Settings.UseBatchProcessing && !Settings.UseAzureFunctions)
             {
                 <div class="row g-3 mt-2">
                     <div class="col-md-6">
                         <div class="d-flex align-items-center gap-2">
-                            <label class="form-label mb-0">Google Apps Script URL (TrueBatch API)</label>
-                            @if (isCheckingTrueBatchApiVersion)
+                            <label class="form-label mb-0">Google Apps Script URL (Sequential Processing)</label>
+                            @if (isCheckingSequentialApiVersion)
                             {
                                 <div class="spinner" style="width: 0.9rem; height: 0.9rem; border-width: 2px;"></div>
                             }
-                            else if (!string.IsNullOrEmpty(trueBatchApiVersion))
+                            else if (!string.IsNullOrEmpty(sequentialApiVersion))
                             {
-                                <span class="badge @(trueBatchApiVersion == "error" || trueBatchApiVersion == "unavailable" ? "bg-warning" : "bg-success")">
-                                    API v@(trueBatchApiVersion)
+                                <span class="badge @(sequentialApiVersion == "error" || sequentialApiVersion == "unavailable" ? "bg-warning" : "bg-success")">
+                                    API v@(sequentialApiVersion)
                                 </span>
                             }
-                            <button type="button" class="btn btn-link btn-sm p-0" @onclick="CheckTrueBatchApiVersion"
-                                    disabled="@(string.IsNullOrEmpty(Settings.GoogleAppsScriptTrueBatchUrl) || isCheckingTrueBatchApiVersion)"
+                            <button type="button" class="btn btn-link btn-sm p-0" @onclick="CheckSequentialApiVersion"
+                                    disabled="@(string.IsNullOrEmpty(Settings.GoogleAppsScriptSequentialUrl) || isCheckingSequentialApiVersion)"
                                     title="Check API version">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                                 </svg>
                             </button>
                         </div>
-                        <input type="text" class="form-control" @bind="Settings.GoogleAppsScriptTrueBatchUrl"
+                        <input type="text" class="form-control" @bind="Settings.GoogleAppsScriptSequentialUrl"
                                placeholder="https://script.google.com/macros/s/.../exec" />
                         <div class="form-text">
-                            Deployed <strong>TrueBatchProcessing.gs</strong> (TrueBatch API - uses Gemini Batch API)
+                            Deployed <strong>DocumentAnalyzer.gs</strong> (for sequential processing)
                         </div>
                     </div>
+                </div>
+            }
+
+            <!-- True Batch Script URL (shown when Batch Processing is enabled) -->
+            @if (Settings.UseBatchProcessing)
+            {
+                <div class="row g-3 mt-2">
+                    @if (!Settings.UseAzureFunctions)
+                    {
+                        <div class="col-md-6">
+                            <div class="d-flex align-items-center gap-2">
+                                <label class="form-label mb-0">Google Apps Script URL (TrueBatch API)</label>
+                                @if (isCheckingTrueBatchApiVersion)
+                                {
+                                    <div class="spinner" style="width: 0.9rem; height: 0.9rem; border-width: 2px;"></div>
+                                }
+                                else if (!string.IsNullOrEmpty(trueBatchApiVersion))
+                                {
+                                    <span class="badge @(trueBatchApiVersion == "error" || trueBatchApiVersion == "unavailable" ? "bg-warning" : "bg-success")">
+                                        API v@(trueBatchApiVersion)
+                                    </span>
+                                }
+                                <button type="button" class="btn btn-link btn-sm p-0" @onclick="CheckTrueBatchApiVersion"
+                                        disabled="@(string.IsNullOrEmpty(Settings.GoogleAppsScriptTrueBatchUrl) || isCheckingTrueBatchApiVersion)"
+                                        title="Check API version">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                                    </svg>
+                                </button>
+                            </div>
+                            <input type="text" class="form-control" @bind="Settings.GoogleAppsScriptTrueBatchUrl"
+                                   placeholder="https://script.google.com/macros/s/.../exec" />
+                            <div class="form-text">
+                                Deployed <strong>TrueBatchProcessing.gs</strong> (TrueBatch API - uses Gemini Batch API)
+                            </div>
+                        </div>
+                    }
                     <div class="col-md-3">
                         <label class="form-label">Upload Chunk Size</label>
                         <input type="number" class="form-control" @bind="Settings.TrueBatchUploadChunkSize"
@@ -162,15 +168,8 @@
                         <div class="form-text">Max wait time for batch</div>
                     </div>
                 </div>
-                
-                <div class="alert alert-info mt-3 py-2">
-                    <small>
-                        <strong>True Batch API:</strong> Files are uploaded to Gemini File API, then processed asynchronously via Gemini Batch API.
-                        No rate limits, but results may take longer. Progress bar shows upload phase only; batch execution is server-side.
-                    </small>
-                </div>
             }
-            
+
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>
