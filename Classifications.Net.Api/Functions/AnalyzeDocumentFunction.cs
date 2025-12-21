@@ -26,6 +26,18 @@ public class AnalyzeDocumentFunction
         _logger = logger;
     }
 
+    [Function("Welcome")]
+    public async Task<HttpResponseData> Welcome(
+    [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "")] HttpRequestData req)
+    {
+        _logger.LogInformation("Welcome endpoint triggered");
+
+        var response = req.CreateResponse(HttpStatusCode.OK);
+        response.Headers.Add("Content-Type", "text/plain; charset=utf-8");
+        await response.WriteStringAsync("Welcome to the Classifications.Net API!");
+        return response;
+    }
+    
     [Function("AnalyzeDocument")]
     public async Task<HttpResponseData> Run(
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "analyze")] HttpRequestData req)
