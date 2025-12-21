@@ -307,7 +307,7 @@
     "recip": {
       "displayName": "Recipient",
       "type": "object",
-      "displayDescription": "Document authors",
+      "displayDescription": "Document recipient",
       "promptInstruction": "The recipient of the document, only if the document class is 'Communication Document'",
       "isRequired": false,
       "allowedValues": null,
@@ -512,7 +512,7 @@
       "displayName": "Creation Dates",
       "type": "array",
       "displayDescription": "Dates when the document was created",
-      "promptInstruction": "Array of the date or dates when the document was created. Use onlyone of the following formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not fill in missing parts with default values. Order ascending. Empty array if unknown.",
+      "promptInstruction": "Array of the date or dates when the document was created. Use only one of the following formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not fill in missing parts with default values. Order ascending. Empty array if unknown.",
       "isRequired": true,
       "allowedValues": null,
       "childFields": null,
