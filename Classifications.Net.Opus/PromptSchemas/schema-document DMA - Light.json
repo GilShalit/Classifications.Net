@@ -57,33 +57,146 @@
       "displayName": "Subject Headings",
       "type": "array",
       "displayDescription": "Library of Congress Subject Headings",
-      "promptInstruction": "string array of one most important Library of Congress Subject Heading",
+      "promptInstruction": "string array of up to 3 most important Library of Congress Subject Headings, ordered by prominence (most prominent first)",
       "isRequired": true,
       "allowedValues": null,
       "childFields": null,
-      "maxItems": 1
+      "maxItems": 3,
       "maxLength": null
     },
     "topics": {
       "displayName": "Main Topics",
       "type": "array",
       "displayDescription": "Topics discussed in the document",
-      "promptInstruction": "string array of the one most important Topic discussed in the document",
+      "promptInstruction": "string array of up to 3 most important Topics discussed in the document, ordered by prominence (most prominent first)",
       "isRequired": true,
       "allowedValues": null,
       "childFields": null,
-      "maxItems": 1,
+      "maxItems": 3,
       "maxLength": null
     },
     "creationPlaces": {
       "displayName": "Creation Place",
       "type": "objectArray",
       "displayDescription": "Where the document was created",
-      "promptInstruction": "return empty array",
+      "promptInstruction": "Array of one location where the document was created, empty array if cannot be identified",
       "isRequired": false,
       "allowedValues": null,
-      "childFields": null,
-      "maxItems": null,
+      "childFields": {
+        "he": {
+          "displayName": "Hebrew Address",
+          "type": "object",
+          "displayDescription": "Address in Hebrew",
+          "promptInstruction": "Address details in Hebrew",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "street": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in Hebrew",
+              "promptInstruction": "Street address in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in Hebrew",
+              "promptInstruction": "City in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "region": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in Hebrew",
+              "promptInstruction": "State/Region in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "ctry": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in Hebrew",
+              "promptInstruction": "Country in Hebrew if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        },
+        "en": {
+          "displayName": "English Address",
+          "type": "object",
+          "displayDescription": "Address in English",
+          "promptInstruction": "Address details in English",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": {
+            "street": {
+              "displayName": "Street Address",
+              "type": "string",
+              "displayDescription": "Street address in English",
+              "promptInstruction": "Street address in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "city": {
+              "displayName": "City",
+              "type": "string",
+              "displayDescription": "City in English",
+              "promptInstruction": "City in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "region": {
+              "displayName": "State/Region",
+              "type": "string",
+              "displayDescription": "State or region in English",
+              "promptInstruction": "State/Region in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            },
+            "ctry": {
+              "displayName": "Country",
+              "type": "string",
+              "displayDescription": "Country in English",
+              "promptInstruction": "Country in English if known, or null",
+              "isRequired": false,
+              "allowedValues": null,
+              "childFields": null,
+              "maxItems": null,
+              "maxLength": null
+            }
+          },
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": 1,
       "maxLength": null
     },
     "authors": {
@@ -194,7 +307,7 @@
     "recip": {
       "displayName": "Recipient",
       "type": "object",
-      "displayDescription": "Document authors",
+      "displayDescription": "Document recipient",
       "promptInstruction": "The recipient of the document, only if the document class is 'Communication Document'",
       "isRequired": false,
       "allowedValues": null,
@@ -257,130 +370,6 @@
               "type": "string",
               "displayDescription": "Author given names in English",
               "promptInstruction": "Author given names in English",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            }
-          },
-          "maxItems": null,
-          "maxLength": null
-        }
-      },
-      "maxItems": null,
-      "maxLength": null
-    },
-    "recipAddr": {
-      "displayName": "Recipient Address",
-      "type": "object",
-      "displayDescription": "Where the document was created",
-      "promptInstruction": "Determine the document recipient's address, only if the item class is 'communication document'",
-      "isRequired": false,
-      "allowedValues": null,
-      "childFields": {
-        "he": {
-          "displayName": "Hebrew Address",
-          "type": "object",
-          "displayDescription": "Address in Hebrew",
-          "promptInstruction": "Address details in Hebrew",
-          "isRequired": false,
-          "allowedValues": null,
-          "childFields": {
-            "street": {
-              "displayName": "Street Address",
-              "type": "string",
-              "displayDescription": "Street address in Hebrew",
-              "promptInstruction": "Street address in Hebrew if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            },
-            "city": {
-              "displayName": "City",
-              "type": "string",
-              "displayDescription": "City in Hebrew",
-              "promptInstruction": "City in Hebrew if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            },
-            "region": {
-              "displayName": "State/Region",
-              "type": "string",
-              "displayDescription": "State or region in Hebrew",
-              "promptInstruction": "State/Region in Hebrew if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            },
-            "ctry": {
-              "displayName": "Country",
-              "type": "string",
-              "displayDescription": "Country in Hebrew",
-              "promptInstruction": "Country in Hebrew if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            }
-          },
-          "maxItems": null,
-          "maxLength": null
-        },
-        "en": {
-          "displayName": "English Address",
-          "type": "object",
-          "displayDescription": "Address in English",
-          "promptInstruction": "Address details in English",
-          "isRequired": false,
-          "allowedValues": null,
-          "childFields": {
-            "street": {
-              "displayName": "Street Address",
-              "type": "string",
-              "displayDescription": "Street address in English",
-              "promptInstruction": "Street address in English if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            },
-            "city": {
-              "displayName": "City",
-              "type": "string",
-              "displayDescription": "City in English",
-              "promptInstruction": "City in English if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            },
-            "region": {
-              "displayName": "State/Region",
-              "type": "string",
-              "displayDescription": "State or region in English",
-              "promptInstruction": "State/Region in English if known, or null",
-              "isRequired": false,
-              "allowedValues": null,
-              "childFields": null,
-              "maxItems": null,
-              "maxLength": null
-            },
-            "ctry": {
-              "displayName": "Country",
-              "type": "string",
-              "displayDescription": "Country in English",
-              "promptInstruction": "Country in English if known, or null",
               "isRequired": false,
               "allowedValues": null,
               "childFields": null,
