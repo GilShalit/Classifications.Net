@@ -8,21 +8,22 @@ using Microsoft.Extensions.Logging;
 namespace Classifications.Net.Api.Functions;
 
 /// <summary>
-/// Azure Function for sequential document analysis
+/// Azure Function for sequential document analysis.
+/// Downloads file from Google Drive, uploads to Gemini for analysis, then cleans up.
 /// </summary>
 public class AnalyzeDocumentFunction
 {
     private readonly IGoogleDriveService _driveService;
-    private readonly IGeminiService _geminiService;
+    private readonly IGeminiSequentialService _sequentialService;
     private readonly ILogger<AnalyzeDocumentFunction> _logger;
 
     public AnalyzeDocumentFunction(
         IGoogleDriveService driveService,
-        IGeminiService geminiService,
+        IGeminiSequentialService sequentialService,
         ILogger<AnalyzeDocumentFunction> logger)
     {
         _driveService = driveService;
-        _geminiService = geminiService;
+        _sequentialService = sequentialService;
         _logger = logger;
     }
 
@@ -37,74 +38,75 @@ public class AnalyzeDocumentFunction
         await response.WriteStringAsync("Welcome to the Classifications.Net API!");
         return response;
     }
-    
+
     [Function("AnalyzeDocument")]
     public async Task<HttpResponseData> Run(
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "analyze")] HttpRequestData req)
     {
         _logger.LogInformation("AnalyzeDocument function triggered");
-        
+
         try
         {
             var request = await req.ReadFromJsonAsync<AnalyzeDocumentRequest>();
-            
+
             if (request == null)
             {
                 return await CreateErrorResponseAsync(req, HttpStatusCode.BadRequest, "Invalid request body");
             }
-            
-            if (string.IsNullOrEmpty(request.FileId) || 
+
+            if (string.IsNullOrEmpty(request.FileId) ||
                 string.IsNullOrEmpty(request.AccessToken) ||
                 string.IsNullOrEmpty(request.GeminiApiKey) ||
                 string.IsNullOrEmpty(request.Prompt))
             {
-                return await CreateErrorResponseAsync(req, HttpStatusCode.BadRequest, 
+                return await CreateErrorResponseAsync(req, HttpStatusCode.BadRequest,
                     "Missing required fields: fileId, accessToken, geminiApiKey, and prompt are required");
             }
-            
+
             // Download file from Google Drive
             _logger.LogInformation("Downloading file {FileId} from Drive", request.FileId);
-            var downloadResult = await _driveService.DownloadFileAsBase64Async(request.FileId, request.AccessToken);
-            
+            var downloadResult = await _driveService.DownloadFileAsync(request.FileId, request.AccessToken);
+
             if (downloadResult == null)
             {
                 return await CreateJsonResponseAsync(req, HttpStatusCode.OK, new AnalyzeDocumentResponse
                 {
                     Success = false,
                     FileId = request.FileId,
-                    FileName = request.FileName,
+                    FileName = request.FileName ?? string.Empty,
                     Error = "Failed to download file from Google Drive"
                 });
             }
-            
-            // Analyze with Gemini
-            _logger.LogInformation("Analyzing file {FileName} with Gemini model {Model}", 
+
+            // Analyze with Gemini using sequential service (upload → analyze → cleanup)
+            _logger.LogInformation("Analyzing file {FileName} with Gemini model {Model}",
                 request.FileName, request.GeminiModel);
-            
-            var (rawText, error) = await _geminiService.AnalyzeDocumentAsync(
-                downloadResult.Value.Base64Content,
+
+            var analysisResult = await _sequentialService.AnalyzeDocumentAsync(
+                downloadResult.Value.Content,
+                request.FileName ?? request.FileId,
                 downloadResult.Value.MimeType,
                 request.GeminiApiKey,
                 request.Prompt,
                 request.GeminiModel);
-            
-            if (error != null)
+
+            if (!analysisResult.Success)
             {
                 return await CreateJsonResponseAsync(req, HttpStatusCode.OK, new AnalyzeDocumentResponse
                 {
                     Success = false,
                     FileId = request.FileId,
-                    FileName = request.FileName,
-                    Error = error
+                    FileName = request.FileName ?? string.Empty,
+                    Error = analysisResult.Error
                 });
             }
-            
+
             return await CreateJsonResponseAsync(req, HttpStatusCode.OK, new AnalyzeDocumentResponse
             {
                 Success = true,
                 FileId = request.FileId,
-                FileName = request.FileName,
-                RawText = rawText,
+                FileName = request.FileName ?? string.Empty,
+                RawText = analysisResult.RawText ?? string.Empty,
                 ProcessedAt = DateTime.UtcNow
             });
         }
@@ -114,7 +116,7 @@ public class AnalyzeDocumentFunction
             return await CreateErrorResponseAsync(req, HttpStatusCode.InternalServerError, ex.Message);
         }
     }
-    
+
     private static async Task<HttpResponseData> CreateJsonResponseAsync<T>(
         HttpRequestData req, HttpStatusCode statusCode, T body)
     {
@@ -122,7 +124,7 @@ public class AnalyzeDocumentFunction
         await response.WriteAsJsonAsync(body);
         return response;
     }
-    
+
     private static async Task<HttpResponseData> CreateErrorResponseAsync(
         HttpRequestData req, HttpStatusCode statusCode, string message)
     {
@@ -133,4 +135,3 @@ public class AnalyzeDocumentFunction
         });
     }
 }
-

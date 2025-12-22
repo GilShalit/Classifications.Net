@@ -9,7 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Classifications.Net.Api.Services;
 
 /// <summary>
-/// Service for Gemini Batch API operations
+/// Service for Gemini Batch API operations.
+/// Uses IGeminiService for low-level file operations.
 /// </summary>
 public interface IGeminiBatchService
 {
@@ -17,42 +18,42 @@ public interface IGeminiBatchService
     /// Creates a context cache for the prompt
     /// </summary>
     Task<CreateContextCacheResponse> CreateContextCacheAsync(CreateContextCacheRequest request);
-    
+
     /// <summary>
     /// Deletes a context cache
     /// </summary>
     Task<DeleteContextCacheResponse> DeleteContextCacheAsync(DeleteContextCacheRequest request);
-    
+
     /// <summary>
-    /// Uploads a file to Gemini File API
+    /// Uploads a file to Gemini File API (delegates to IGeminiService)
     /// </summary>
     Task<(TrueBatchFileMapping? Mapping, string? Error)> UploadFileToGeminiAsync(
-        byte[] fileContent, 
-        string fileName, 
+        byte[] fileContent,
+        string fileName,
         string apiKey);
-    
+
     /// <summary>
     /// Creates JSONL content for batch processing
     /// </summary>
     CreateBatchJsonlResponse CreateBatchJsonl(CreateBatchJsonlRequest request);
-    
+
     /// <summary>
     /// Submits a batch job to Gemini
     /// </summary>
     Task<SubmitBatchJobResponse> SubmitBatchJobAsync(SubmitBatchJobRequest request);
-    
+
     /// <summary>
     /// Gets batch job status
     /// </summary>
     Task<GetBatchStatusResponse> GetBatchStatusAsync(GetBatchStatusRequest request);
-    
+
     /// <summary>
     /// Gets batch results from output file
     /// </summary>
     Task<GetBatchResultsResponse> GetBatchResultsAsync(GetBatchResultsRequest request);
-    
+
     /// <summary>
-    /// Deletes a file from Gemini File API
+    /// Deletes a file from Gemini File API (delegates to IGeminiService)
     /// </summary>
     Task<bool> DeleteGeminiFileAsync(string fileName, string apiKey);
 }
@@ -60,13 +61,18 @@ public interface IGeminiBatchService
 public class GeminiBatchService : IGeminiBatchService
 {
     private const string GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
-    
+
     private readonly HttpClient _httpClient;
+    private readonly IGeminiService _geminiService;
     private readonly ILogger<GeminiBatchService> _logger;
 
-    public GeminiBatchService(HttpClient httpClient, ILogger<GeminiBatchService> logger)
+    public GeminiBatchService(
+        HttpClient httpClient,
+        IGeminiService geminiService,
+        ILogger<GeminiBatchService> logger)
     {
         _httpClient = httpClient;
+        _geminiService = geminiService;
         _logger = logger;
     }
 
@@ -76,7 +82,7 @@ public class GeminiBatchService : IGeminiBatchService
         {
             var url = $"{GEMINI_API_BASE}/cachedContents?key={request.GeminiApiKey}";
             var fullModelName = $"models/{request.GeminiModel}";
-            
+
             var requestBody = new
             {
                 model = fullModelName,
@@ -91,13 +97,13 @@ public class GeminiBatchService : IGeminiBatchService
                 ttl = $"{request.TtlSeconds}s",
                 displayName = $"batch_cache_{DateTime.UtcNow:yyyyMMddHHmmss}"
             };
-            
+
             var json = JsonSerializer.Serialize(requestBody);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
-            
+
             var response = await _httpClient.PostAsync(url, content);
             var responseText = await response.Content.ReadAsStringAsync();
-            
+
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogError("Cache creation failed ({StatusCode}): {Response}", response.StatusCode, responseText);
@@ -107,15 +113,15 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = $"Cache creation failed: {responseText}"
                 };
             }
-            
+
             using var doc = JsonDocument.Parse(responseText);
             var root = doc.RootElement;
-            
+
             var cacheName = root.GetProperty("name").GetString();
-            var expiresAt = root.TryGetProperty("expireTime", out var expProp) 
-                ? DateTime.Parse(expProp.GetString()!) 
+            var expiresAt = root.TryGetProperty("expireTime", out var expProp)
+                ? DateTime.Parse(expProp.GetString()!)
                 : (DateTime?)null;
-            
+
             return new CreateContextCacheResponse
             {
                 Success = true,
@@ -140,7 +146,7 @@ public class GeminiBatchService : IGeminiBatchService
         {
             var url = $"{GEMINI_API_BASE}/{request.GeminiCacheName}?key={request.GeminiApiKey}";
             var response = await _httpClient.DeleteAsync(url);
-            
+
             if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 return new DeleteContextCacheResponse
@@ -149,7 +155,7 @@ public class GeminiBatchService : IGeminiBatchService
                     AlreadyDeleted = response.StatusCode == System.Net.HttpStatusCode.NotFound
                 };
             }
-            
+
             var responseText = await response.Content.ReadAsStringAsync();
             return new DeleteContextCacheResponse
             {
@@ -168,127 +174,28 @@ public class GeminiBatchService : IGeminiBatchService
         }
     }
 
+    /// <summary>
+    /// Uploads a file to Gemini File API.
+    /// Delegates to IGeminiService.UploadFileAsync and maps the result.
+    /// </summary>
     public async Task<(TrueBatchFileMapping? Mapping, string? Error)> UploadFileToGeminiAsync(
-        byte[] fileContent, 
-        string fileName, 
+        byte[] fileContent,
+        string fileName,
         string apiKey)
     {
-        try
+        var result = await _geminiService.UploadFileAsync(fileContent, fileName, apiKey);
+
+        if (!result.Success)
         {
-            // Step 1: Initiate resumable upload
-            var initUrl = $"https://generativelanguage.googleapis.com/upload/v1beta/files?key={apiKey}";
-            
-            using var initRequest = new HttpRequestMessage(HttpMethod.Post, initUrl);
-            initRequest.Headers.Add("X-Goog-Upload-Protocol", "resumable");
-            initRequest.Headers.Add("X-Goog-Upload-Command", "start");
-            initRequest.Headers.Add("X-Goog-Upload-Header-Content-Length", fileContent.Length.ToString());
-            initRequest.Headers.Add("X-Goog-Upload-Header-Content-Type", "application/pdf");
-            
-            var initBody = JsonSerializer.Serialize(new { file = new { displayName = fileName } });
-            initRequest.Content = new StringContent(initBody, Encoding.UTF8, "application/json");
-            
-            var initResponse = await _httpClient.SendAsync(initRequest);
-            
-            if (!initResponse.IsSuccessStatusCode)
-            {
-                var errorText = await initResponse.Content.ReadAsStringAsync();
-                return (null, $"Init failed ({initResponse.StatusCode}): {errorText}");
-            }
-            
-            // Get upload URL from headers
-            string? uploadUrl = null;
-            if (initResponse.Headers.TryGetValues("X-Goog-Upload-URL", out var urls))
-            {
-                uploadUrl = urls.FirstOrDefault();
-            }
-            else if (initResponse.Headers.TryGetValues("x-goog-upload-url", out var urlsLower))
-            {
-                uploadUrl = urlsLower.FirstOrDefault();
-            }
-            
-            if (string.IsNullOrEmpty(uploadUrl))
-            {
-                return (null, "No upload URL in response headers");
-            }
-            
-            // Step 2: Upload file content
-            using var uploadRequest = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
-            uploadRequest.Headers.Add("X-Goog-Upload-Command", "upload, finalize");
-            uploadRequest.Headers.Add("X-Goog-Upload-Offset", "0");
-            uploadRequest.Content = new ByteArrayContent(fileContent);
-            uploadRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-            
-            var uploadResponse = await _httpClient.SendAsync(uploadRequest);
-            
-            if (!uploadResponse.IsSuccessStatusCode)
-            {
-                var errorText = await uploadResponse.Content.ReadAsStringAsync();
-                return (null, $"Upload failed ({uploadResponse.StatusCode}): {errorText}");
-            }
-            
-            var uploadResponseText = await uploadResponse.Content.ReadAsStringAsync();
-            using var uploadDoc = JsonDocument.Parse(uploadResponseText);
-            var fileData = uploadDoc.RootElement.GetProperty("file");
-            
-            var geminiFileName = fileData.GetProperty("name").GetString();
-            var geminiFileUri = fileData.TryGetProperty("uri", out var uriProp) 
-                ? uriProp.GetString() 
-                : $"https://generativelanguage.googleapis.com/v1beta/{geminiFileName}";
-            
-            if (string.IsNullOrEmpty(geminiFileName))
-            {
-                return (null, "No file name in upload response");
-            }
-            
-            // Step 3: Wait for file to become ACTIVE
-            for (int i = 0; i < 30; i++)
-            {
-                var statusUrl = $"{GEMINI_API_BASE}/{geminiFileName}?key={apiKey}";
-                var statusResponse = await _httpClient.GetAsync(statusUrl);
-                
-                if (statusResponse.IsSuccessStatusCode)
-                {
-                    var statusText = await statusResponse.Content.ReadAsStringAsync();
-                    using var statusDoc = JsonDocument.Parse(statusText);
-                    var state = statusDoc.RootElement.GetProperty("state").GetString();
-                    
-                    if (statusDoc.RootElement.TryGetProperty("uri", out var statusUriProp))
-                    {
-                        geminiFileUri = statusUriProp.GetString();
-                    }
-                    
-                    if (state == "ACTIVE")
-                    {
-                        return (new TrueBatchFileMapping
-                        {
-                            FileName = fileName,
-                            GeminiFileName = geminiFileName,
-                            GeminiFileUri = geminiFileUri ?? $"https://generativelanguage.googleapis.com/v1beta/{geminiFileName}"
-                        }, null);
-                    }
-                    
-                    if (state == "FAILED")
-                    {
-                        return (null, $"File processing failed: {geminiFileName}");
-                    }
-                }
-                
-                await Task.Delay(1000);
-            }
-            
-            // Return anyway after timeout
-            return (new TrueBatchFileMapping
-            {
-                FileName = fileName,
-                GeminiFileName = geminiFileName,
-                GeminiFileUri = geminiFileUri ?? $"https://generativelanguage.googleapis.com/v1beta/{geminiFileName}"
-            }, null);
+            return (null, result.Error);
         }
-        catch (Exception ex)
+
+        return (new TrueBatchFileMapping
         {
-            _logger.LogError(ex, "Exception uploading file to Gemini");
-            return (null, ex.Message);
-        }
+            FileName = fileName,
+            GeminiFileName = result.GeminiFileName,
+            GeminiFileUri = result.GeminiFileUri
+        }, null);
     }
 
     public CreateBatchJsonlResponse CreateBatchJsonl(CreateBatchJsonlRequest request)
@@ -297,14 +204,14 @@ public class GeminiBatchService : IGeminiBatchService
         {
             var jsonlLines = new List<string>();
             var lineMapping = new List<LineMappingEntry>();
-            
+
             foreach (var kvp in request.FileMappings)
             {
                 var mapping = kvp.Value;
-                
+
                 if (string.IsNullOrEmpty(mapping.GeminiFileUri))
                     continue;
-                
+
                 lineMapping.Add(new LineMappingEntry
                 {
                     LineIndex = jsonlLines.Count,
@@ -312,15 +219,15 @@ public class GeminiBatchService : IGeminiBatchService
                     FileName = mapping.FileName,
                     GeminiFileUri = mapping.GeminiFileUri
                 });
-                
+
                 var parts = new List<object>();
-                
+
                 // Add prompt as first part if no cached content
                 if (string.IsNullOrEmpty(request.GeminiCacheName) && !string.IsNullOrEmpty(request.Prompt))
                 {
                     parts.Add(new { text = request.Prompt });
                 }
-                
+
                 // Add file data
                 parts.Add(new
                 {
@@ -330,7 +237,7 @@ public class GeminiBatchService : IGeminiBatchService
                         mimeType = "application/pdf"
                     }
                 });
-                
+
                 var jsonlLine = new Dictionary<string, object>
                 {
                     ["request"] = new Dictionary<string, object>
@@ -349,16 +256,16 @@ public class GeminiBatchService : IGeminiBatchService
                         }
                     }
                 };
-                
+
                 // Add cached content if available
                 if (!string.IsNullOrEmpty(request.GeminiCacheName))
                 {
                     ((Dictionary<string, object>)jsonlLine["request"])["cachedContent"] = request.GeminiCacheName;
                 }
-                
+
                 jsonlLines.Add(JsonSerializer.Serialize(jsonlLine));
             }
-            
+
             return new CreateBatchJsonlResponse
             {
                 Success = true,
@@ -386,21 +293,21 @@ public class GeminiBatchService : IGeminiBatchService
             // Step 1: Upload JSONL file
             var jsonlBytes = Encoding.UTF8.GetBytes(request.JsonlContent);
             var jsonlFileName = $"batch-{request.BatchId}.jsonl";
-            
+
             // Initiate upload
             var initUrl = $"https://generativelanguage.googleapis.com/upload/v1beta/files?key={request.GeminiApiKey}";
-            
+
             using var initRequest = new HttpRequestMessage(HttpMethod.Post, initUrl);
             initRequest.Headers.Add("X-Goog-Upload-Protocol", "resumable");
             initRequest.Headers.Add("X-Goog-Upload-Command", "start");
             initRequest.Headers.Add("X-Goog-Upload-Header-Content-Length", jsonlBytes.Length.ToString());
             initRequest.Headers.Add("X-Goog-Upload-Header-Content-Type", "application/jsonl");
-            
+
             var initBody = JsonSerializer.Serialize(new { file = new { displayName = jsonlFileName } });
             initRequest.Content = new StringContent(initBody, Encoding.UTF8, "application/json");
-            
+
             var initResponse = await _httpClient.SendAsync(initRequest);
-            
+
             if (!initResponse.IsSuccessStatusCode)
             {
                 var errorText = await initResponse.Content.ReadAsStringAsync();
@@ -410,7 +317,7 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = $"Failed to initiate JSONL upload: {errorText}"
                 };
             }
-            
+
             string? uploadUrl = null;
             if (initResponse.Headers.TryGetValues("X-Goog-Upload-URL", out var urls))
             {
@@ -420,7 +327,7 @@ public class GeminiBatchService : IGeminiBatchService
             {
                 uploadUrl = urlsLower.FirstOrDefault();
             }
-            
+
             if (string.IsNullOrEmpty(uploadUrl))
             {
                 return new SubmitBatchJobResponse
@@ -429,16 +336,16 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = "No upload URL for JSONL file"
                 };
             }
-            
+
             // Upload JSONL content
             using var uploadRequest = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
             uploadRequest.Headers.Add("X-Goog-Upload-Command", "upload, finalize");
             uploadRequest.Headers.Add("X-Goog-Upload-Offset", "0");
             uploadRequest.Content = new ByteArrayContent(jsonlBytes);
             uploadRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/jsonl");
-            
+
             var uploadResponse = await _httpClient.SendAsync(uploadRequest);
-            
+
             if (!uploadResponse.IsSuccessStatusCode)
             {
                 var errorText = await uploadResponse.Content.ReadAsStringAsync();
@@ -448,34 +355,34 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = $"Failed to upload JSONL: {errorText}"
                 };
             }
-            
+
             var uploadResponseText = await uploadResponse.Content.ReadAsStringAsync();
             using var uploadDoc = JsonDocument.Parse(uploadResponseText);
             var jsonlFileUri = uploadDoc.RootElement.GetProperty("file").GetProperty("name").GetString();
-            
+
             // Wait for JSONL file to be ACTIVE
             for (int i = 0; i < 30; i++)
             {
                 var statusUrl = $"{GEMINI_API_BASE}/{jsonlFileUri}?key={request.GeminiApiKey}";
                 var statusResponse = await _httpClient.GetAsync(statusUrl);
-                
+
                 if (statusResponse.IsSuccessStatusCode)
                 {
                     var statusText = await statusResponse.Content.ReadAsStringAsync();
                     using var statusDoc = JsonDocument.Parse(statusText);
                     var state = statusDoc.RootElement.GetProperty("state").GetString();
-                    
+
                     if (state == "ACTIVE")
                         break;
                 }
-                
+
                 await Task.Delay(1000);
             }
-            
+
             // Step 2: Create batch job
             var modelPath = $"models/{request.GeminiModel}";
             var batchUrl = $"{GEMINI_API_BASE}/{modelPath}:batchGenerateContent?key={request.GeminiApiKey}";
-            
+
             var batchRequest = new
             {
                 batch = new
@@ -487,13 +394,13 @@ public class GeminiBatchService : IGeminiBatchService
                     }
                 }
             };
-            
+
             var batchJson = JsonSerializer.Serialize(batchRequest);
             using var batchContent = new StringContent(batchJson, Encoding.UTF8, "application/json");
-            
+
             var batchResponse = await _httpClient.PostAsync(batchUrl, batchContent);
             var batchResponseText = await batchResponse.Content.ReadAsStringAsync();
-            
+
             if (!batchResponse.IsSuccessStatusCode)
             {
                 return new SubmitBatchJobResponse
@@ -502,10 +409,10 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = $"Batch API error ({batchResponse.StatusCode}): {batchResponseText}"
                 };
             }
-            
+
             using var batchDoc = JsonDocument.Parse(batchResponseText);
             var geminiBatchName = batchDoc.RootElement.GetProperty("name").GetString();
-            
+
             return new SubmitBatchJobResponse
             {
                 Success = true,
@@ -533,7 +440,7 @@ public class GeminiBatchService : IGeminiBatchService
             var url = $"{GEMINI_API_BASE}/{request.GeminiBatchName}?key={request.GeminiApiKey}";
             var response = await _httpClient.GetAsync(url);
             var responseText = await response.Content.ReadAsStringAsync();
-            
+
             if (!response.IsSuccessStatusCode)
             {
                 return new GetBatchStatusResponse
@@ -542,23 +449,23 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = $"HTTP {response.StatusCode}: {responseText}"
                 };
             }
-            
+
             using var doc = JsonDocument.Parse(responseText);
             var root = doc.RootElement;
-            
+
             var done = root.TryGetProperty("done", out var doneProp) && doneProp.GetBoolean();
-            var state = root.TryGetProperty("metadata", out var metadata) && 
-                        metadata.TryGetProperty("state", out var stateProp) 
-                        ? stateProp.GetString() 
+            var state = root.TryGetProperty("metadata", out var metadata) &&
+                        metadata.TryGetProperty("state", out var stateProp)
+                        ? stateProp.GetString()
                         : null;
-            
+
             GeminiBatchStats? stats = null;
-            if (metadata.ValueKind != JsonValueKind.Undefined && 
+            if (metadata.ValueKind != JsonValueKind.Undefined &&
                 metadata.TryGetProperty("batchStats", out var batchStatsProp))
             {
                 stats = JsonSerializer.Deserialize<GeminiBatchStats>(batchStatsProp.GetRawText());
             }
-            
+
             string? responsesFile = null;
             if (root.TryGetProperty("response", out var responseProp))
             {
@@ -573,7 +480,7 @@ public class GeminiBatchService : IGeminiBatchService
             {
                 responsesFile = metaRespFileProp.GetString();
             }
-            
+
             return new GetBatchStatusResponse
             {
                 Success = true,
@@ -600,13 +507,13 @@ public class GeminiBatchService : IGeminiBatchService
         try
         {
             var url = $"{GEMINI_API_BASE}/{request.ResponsesFile}:download?alt=media";
-            
+
             using var httpRequest = new HttpRequestMessage(HttpMethod.Get, url);
             httpRequest.Headers.Add("x-goog-api-key", request.GeminiApiKey);
-            
+
             var response = await _httpClient.SendAsync(httpRequest);
             var content = await response.Content.ReadAsStringAsync();
-            
+
             if (!response.IsSuccessStatusCode)
             {
                 return new GetBatchResultsResponse
@@ -616,30 +523,30 @@ public class GeminiBatchService : IGeminiBatchService
                     Error = $"Failed to download results: {response.StatusCode} - {content}"
                 };
             }
-            
+
             var lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             var results = new List<BatchFileResult>();
             var errors = new List<BatchFileError>();
-            
+
             for (int i = 0; i < lines.Length; i++)
             {
-                var mapping = request.LineMapping != null && i < request.LineMapping.Count 
-                    ? request.LineMapping[i] 
+                var mapping = request.LineMapping != null && i < request.LineMapping.Count
+                    ? request.LineMapping[i]
                     : null;
                 var fileId = mapping?.FileId ?? $"line-{i}";
                 var fileName = mapping?.FileName ?? "unknown";
-                
+
                 try
                 {
                     using var lineDoc = JsonDocument.Parse(lines[i]);
                     var lineRoot = lineDoc.RootElement;
-                    
+
                     if (lineRoot.TryGetProperty("error", out var errorProp))
                     {
                         var errorMessage = errorProp.TryGetProperty("message", out var msgProp)
                             ? msgProp.GetString()
                             : errorProp.GetRawText();
-                        
+
                         errors.Add(new BatchFileError
                         {
                             FileId = fileId,
@@ -648,9 +555,9 @@ public class GeminiBatchService : IGeminiBatchService
                         });
                         continue;
                     }
-                    
+
                     var rawText = ExtractTextFromBatchResponse(lineRoot);
-                    
+
                     if (rawText != null)
                     {
                         results.Add(new BatchFileResult
@@ -682,7 +589,7 @@ public class GeminiBatchService : IGeminiBatchService
                     });
                 }
             }
-            
+
             return new GetBatchResultsResponse
             {
                 Success = true,
@@ -704,19 +611,13 @@ public class GeminiBatchService : IGeminiBatchService
         }
     }
 
+    /// <summary>
+    /// Deletes a file from Gemini File API.
+    /// Delegates to IGeminiService.DeleteFileAsync.
+    /// </summary>
     public async Task<bool> DeleteGeminiFileAsync(string fileName, string apiKey)
     {
-        try
-        {
-            var url = $"{GEMINI_API_BASE}/{fileName}?key={apiKey}";
-            var response = await _httpClient.DeleteAsync(url);
-            return response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete Gemini file {FileName}", fileName);
-            return false;
-        }
+        return await _geminiService.DeleteFileAsync(fileName, apiKey);
     }
 
     private static string? ExtractTextFromBatchResponse(JsonElement root)
@@ -734,12 +635,12 @@ public class GeminiBatchService : IGeminiBatchService
                     return textProp.GetString();
                 }
             }
-            
+
             if (root.TryGetProperty("text", out var directText))
             {
                 return directText.GetString();
             }
-            
+
             if (root.TryGetProperty("content", out var directContent))
             {
                 return directContent.ValueKind == JsonValueKind.String
@@ -751,8 +652,7 @@ public class GeminiBatchService : IGeminiBatchService
         {
             // Ignore extraction errors
         }
-        
+
         return null;
     }
 }
-
