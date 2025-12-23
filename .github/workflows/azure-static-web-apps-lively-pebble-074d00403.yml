@@ -24,7 +24,7 @@ jobs:
       - name: Build Blazor App
         run: dotnet publish ./Classifications.Net.Opus -c Release -o ./publish
       - name: Build API
-        run: dotnet publish ./Classifications.Net.Opus.Api -c Release -o ./api_publish
+        run: dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
