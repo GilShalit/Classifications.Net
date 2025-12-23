@@ -29,7 +29,7 @@ public class AnalyzeDocumentFunction
 
     [Function("Welcome")]
     public async Task<HttpResponseData> Welcome(
-    [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "")] HttpRequestData req)
+    [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "welcome")] HttpRequestData req)
     {
         _logger.LogInformation("Welcome endpoint triggered");
 
