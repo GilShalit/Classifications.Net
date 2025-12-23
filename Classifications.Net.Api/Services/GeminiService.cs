@@ -58,7 +58,9 @@ public class GeminiService : IGeminiService
     private const string GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
     private const int MAX_RETRIES = 3;
     private const int RETRY_DELAY_MS = 1000;
-    private const int FILE_ACTIVE_POLL_MAX_ATTEMPTS = 30;
+    // Reduced from 30 to 12 to stay within Azure Static Web Apps managed API 45s timeout
+    // (12 polls * 1s = 12s for file activation, leaving ~30s for other operations)
+    private const int FILE_ACTIVE_POLL_MAX_ATTEMPTS = 12;
     private const int FILE_ACTIVE_POLL_DELAY_MS = 1000;
 
     private readonly HttpClient _httpClient;

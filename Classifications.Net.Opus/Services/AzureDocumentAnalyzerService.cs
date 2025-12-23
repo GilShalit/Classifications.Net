@@ -80,7 +80,12 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
             "timed out",
             "Request timed out",
             "No analysis text returned",
-            "No response candidates"
+            "No response candidates",
+            "API error (500)",   // Internal Server Error
+            "API error (502)",   // Bad Gateway
+            "API error (503)",   // Service Unavailable
+            "API error (504)",   // Gateway Timeout
+            "ExpectedStartOfValueNotFound"  // JSON parse failure from non-JSON response
         };
         
         return retryablePatterns.Any(pattern => 
@@ -109,6 +114,21 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
 
             var url = $"{apiBaseUrl.TrimEnd('/')}/analyze";
             var response = await _httpClient.PostAsJsonAsync(url, request);
+            
+            // Check HTTP status before attempting JSON parsing
+            // Azure managed API returns non-JSON error responses on timeout/failure
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                var truncatedError = errorContent.Length > 200 ? errorContent[..200] + "..." : errorContent;
+                return (null, new DocumentError
+                {
+                    FileId = file.Id,
+                    FileName = file.Name,
+                    Error = $"API error ({(int)response.StatusCode}): {truncatedError}"
+                });
+            }
+            
             var analyzerResponse = await response.Content.ReadFromJsonAsync<SharedApi.AnalyzeDocumentResponse>();
 
             if (analyzerResponse == null)
