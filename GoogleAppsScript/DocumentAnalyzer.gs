@@ -27,8 +27,8 @@
  * - https://www.googleapis.com/auth/script.external_request
  */
 
-// Gemini API endpoint defaults to gemini-2.5-flash but can be overridden via the geminiModel request parameter
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+// Gemini API endpoint defaults to gemini-3-flash-preview but can be overridden via the geminiModel request parameter
+const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /**
@@ -151,7 +151,7 @@ const RETRY_DELAY_MS = 1000; // Initial delay, will be multiplied for exponentia
  * @param {string} mimeType - The file's MIME type
  * @param {string} apiKey - Gemini API key
  * @param {string} prompt - The analysis prompt to send to Gemini
- * @param {string} modelName - The Gemini model to use (e.g., gemini-2.5-flash)
+ * @param {string} modelName - The Gemini model to use (e.g., gemini-3-flash-preview)
  * @returns {string} Raw text response from Gemini (JSON parsing done on client)
  */
 function callGeminiApi(base64Content, mimeType, apiKey, prompt, modelName) {

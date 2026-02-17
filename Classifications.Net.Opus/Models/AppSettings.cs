@@ -7,7 +7,7 @@ public class AppSettings
 {
     public string GoogleClientId { get; set; } = string.Empty;
     public string GeminiApiKey { get; set; } = string.Empty;
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     /// <summary>
     /// Azure Functions API base URL (e.g., "http://localhost:7071/api" or "https://your-func.azurewebsites.net/api")
