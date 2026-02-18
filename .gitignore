@@ -3,6 +3,13 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+# Claude Code worktrees and session data
+.claude/
+
+# Local publish output and dev shortcuts
+api_publish/
+create-shortcut.ps1
+
 # dotenv files
 .env
 
