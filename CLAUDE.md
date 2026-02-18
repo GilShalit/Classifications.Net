@@ -91,7 +91,7 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 
 ## Dev Ports
 
-- API: `http://localhost:7165`
+- API: `http://localhost:7071`
 - Frontend: `https://localhost:7219` (HTTPS) / `http://localhost:7218`
 
 ## Key Technical Details
