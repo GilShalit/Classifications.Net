@@ -32,10 +32,10 @@ public class AnalyzeDocumentRequest
     public string GeminiApiKey { get; set; } = string.Empty;
     
     /// <summary>
-    /// Gemini model to use (e.g., "gemini-2.5-flash")
+    /// Gemini model to use (e.g., "gemini-3-flash-preview")
     /// </summary>
     [JsonPropertyName("geminiModel")]
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     /// <summary>
     /// The analysis prompt

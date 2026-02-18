@@ -35,7 +35,7 @@ public class BatchJobRequest
     /// <summary>
     /// Gemini model to use
     /// </summary>
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
 }
 
 /// <summary>
@@ -238,7 +238,7 @@ public class ContextCacheRequest
     /// <summary>
     /// Gemini model to use
     /// </summary>
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     /// <summary>
     /// Time-to-live in seconds (default 2 hours)
@@ -469,7 +469,7 @@ public class ChunkContextCacheRequest
     /// <summary>
     /// Gemini model to use
     /// </summary>
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     /// <summary>
     /// Time-to-live in seconds (default 2 hours)
@@ -530,7 +530,7 @@ public class ChunkProcessingRequest
     /// <summary>
     /// Gemini model to use
     /// </summary>
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     /// <summary>
     /// Gemini cache name for reusing prompt context (preferred)

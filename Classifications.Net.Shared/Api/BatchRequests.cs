@@ -17,7 +17,7 @@ public class CreateContextCacheRequest
     public string GeminiApiKey { get; set; } = string.Empty;
     
     [JsonPropertyName("geminiModel")]
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     /// <summary>
     /// Time-to-live in seconds (default 2 hours)
@@ -166,7 +166,7 @@ public class CreateBatchJsonlRequest
     public string? GeminiCacheName { get; set; }
     
     [JsonPropertyName("geminiModel")]
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     [JsonPropertyName("batchId")]
     public string BatchId { get; set; } = string.Empty;
@@ -212,7 +212,7 @@ public class SubmitBatchJobRequest
     public string GeminiApiKey { get; set; } = string.Empty;
     
     [JsonPropertyName("geminiModel")]
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = "gemini-3-flash-preview";
     
     [JsonPropertyName("batchId")]
     public string BatchId { get; set; } = string.Empty;

@@ -1,0 +1,118 @@
+# Classifications.Net
+
+## Purpose
+
+AI-powered document classification and analysis platform. Extracts and classifies structured metadata from PDF documents using Google Gemini AI. Supports single-document and batch processing, flexible user-defined schemas, and Google Drive integration. Bilingual support (Hebrew/English).
+
+## Architecture
+
+```
+Blazor WebAssembly Frontend (Opus)
+        │                 │
+  JS Interop        Azure Functions API
+        │                 │
+Google Apps Script   Azure Functions
+  (alternative)      (primary backend)
+        │                 │
+        └────────┬────────┘
+        External APIs:
+        - Google Drive API
+        - Google Gemini API (v1beta)
+        - Google OAuth 2.0
+```
+
+## Solution Structure
+
+| Project | Type | Description |
+|---------|------|-------------|
+| `Classifications.Net.Opus` | Blazor WebAssembly (.NET 9) | Frontend SPA — pages, components, services, prompt schemas |
+| `Classifications.Net.Api` | Azure Functions Isolated (.NET 9) | Backend API — Gemini integration, Drive access, batch processing |
+| `Classifications.Net.Shared` | Class Library (.NET 9) | Shared models and request/response DTOs |
+| `GoogleAppsScript/` | Google Apps Script | Alternative serverless backend |
+
+## Key Directories
+
+- `Classifications.Net.Api/Functions/` — HTTP-triggered Azure Functions (endpoints)
+- `Classifications.Net.Api/Services/` — Gemini API, Google Drive, batch processing services
+- `Classifications.Net.Opus/Pages/` — Razor pages (main page: `Home.razor` / `Home.razor.cs`)
+- `Classifications.Net.Opus/Components/` — Reusable Razor components
+- `Classifications.Net.Opus/Services/` — Frontend services (auth, analysis, export, storage)
+- `Classifications.Net.Opus/Models/` — Frontend-specific models (AppSettings, AnalysisResult)
+- `Classifications.Net.Opus/PromptSchemas/` — Pre-configured JSON schemas for document analysis
+- `Classifications.Net.Shared/Api/` — Request/Response DTOs
+- `Classifications.Net.Shared/Models/` — Core domain models (Analysis, DriveFile, BatchJob, PromptSchema)
+
+## Frameworks & Dependencies
+
+**Backend (API):**
+- .NET 9.0, Azure Functions Worker v2, Application Insights
+
+**Frontend (Opus):**
+- .NET 9.0 Blazor WebAssembly, Bootstrap CSS, JavaScript Interop
+
+**Shared:** Pure C#, no external dependencies
+
+**External APIs:** Google Gemini API (gemini-3-flash-preview default), Google Drive API, Google OAuth 2.0
+
+## Key Services
+
+**API:**
+- `IGeminiService` — Gemini API primitives (file upload, analysis, deletion)
+- `IGeminiBatchService` — Batch orchestration (context caching, JSONL, status polling)
+- `IGeminiSequentialService` — Single document analysis flow
+- `IGoogleDriveService` — Drive file download with token fallback
+
+**Frontend:**
+- `IGoogleAuthService` — OAuth token management
+- `IDocumentAnalyzerService` / `IAzureDocumentAnalyzerService` — Document analysis
+- `IBatchAnalyzerService` / `IAzureBatchAnalyzerService` — Batch processing
+- `IPromptGeneratorService` — Generates Gemini prompts from schemas
+- `IGeminiResponseParserService` — Parses Gemini JSON responses
+- `ICsvExportService` — CSV export of results
+- `ISchemaStorageService` — Browser local storage for schemas
+
+## Build & Deploy
+
+```powershell
+# Dev: start both API and frontend
+./start-dev.ps1
+
+# Build frontend
+dotnet publish ./Classifications.Net.Opus -c Release -o ./publish
+
+# Build API
+dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
+```
+
+**CI/CD:** GitHub Actions → Azure Static Web Apps
+**Trigger:** Push/PR to `main`
+**Deployment:** Blazor app as static files + Azure Functions API backend
+**Pipeline:** `.github/workflows/azure-static-web-apps-lively-pebble-074d00403.yml`
+
+## Dev Ports
+
+- API: `http://localhost:7071`
+- Frontend: `https://localhost:7219` (HTTPS) / `http://localhost:7218`
+
+## Key Technical Details
+
+- **Dual backend:** Azure Functions (primary) and Google Apps Script (alternative)
+- **File uploads:** Resumable upload protocol to Gemini; polling for file activation (12 attempts, 1s delay)
+- **Batch processing:** Gemini Batch API with chunked uploads (default 50 files/chunk, max 500 files)
+- **Context caching:** Gemini prompt caching with 2-hour TTL to reduce API costs
+- **Retry strategy:** Exponential backoff (3 retries, 1s initial delay) for transient failures
+- **Timeouts:** 5 minutes for large file uploads, 12 seconds for file activation polling
+- **State management:** Browser local storage / IndexedDB — no server-side session state
+- **Schemas:** User-configurable JSON schemas define what metadata to extract from documents
+
+## Testing
+
+No unit test project currently exists. Error handling relies on retry logic, structured logging (Application Insights), and a health endpoint (`GET /api/welcome`).
+
+## Conventions
+
+- Service registration via dependency injection in `Program.cs` (both projects)
+- Interface-based service design (`IService` → `Service`)
+- XML doc comments on public APIs
+- DTOs in Shared project for API communication
+- Razor component code-behind pattern (`.razor` + `.razor.cs`)
