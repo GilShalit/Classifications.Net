@@ -41,7 +41,7 @@ public class AnalyzeDocumentFunction
 
     [Function("AnalyzeDocument")]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "analyze")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "analyze")] HttpRequestData req)
     {
         _logger.LogInformation("AnalyzeDocument function triggered");
 

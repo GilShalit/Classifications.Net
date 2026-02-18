@@ -2,8 +2,7 @@ using Classifications.Net.Opus.Helpers;
 using Classifications.Net.Opus.Models;
 using Classifications.Net.Opus.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
-using System.Text.Json;
+using SharedModels = Classifications.Net.Shared.Models;
 
 namespace Classifications.Net.Opus.Pages;
 
@@ -12,35 +11,22 @@ namespace Classifications.Net.Opus.Pages;
 /// </summary>
 public partial class Home
 {
-    [Inject] private IBatchAnalyzerService BatchAnalyzerService { get; set; } = default!;
-
     // Batch processing state
     private BatchProcessingState? batchState;
-    private DotNetObjectReference<Home>? dotNetRef;
     private Dictionary<string, DriveFile>? currentBatchFileMap;
     private BatchTimeoutHandler? batchTimeoutHandler;
     private CancellationTokenSource? batchCancellationTokenSource;
 
-    // Retry configuration for rate limiting
-    private const int MaxChunkRetries = 5;
-    private const int InitialRetryDelayMs = 2000;
-    private const int MaxRetryDelayMs = 60000;
-    private const int BaseChunkDelayMs = 1000;
-
     /// <summary>
-    /// Start batch processing mode - always uses True Batch API when Batch Processing is enabled
+    /// Start batch processing mode using Azure Functions API
     /// </summary>
     private async Task StartBatchAnalysis(bool isRetry = false)
     {
-        if (settings.UseAzureFunctions) { }
-        else
-        {
-            await StartTrueBatchAnalysis(isRetry);
-        }
+        await StartTrueBatchAnalysis(isRetry);
     }
 
     /// <summary>
-    /// Start true batch analysis using Gemini Batch API with File API
+    /// Start true batch analysis using Gemini Batch API via Azure Functions
     /// </summary>
     private async Task StartTrueBatchAnalysis(bool isRetry = false)
     {
@@ -93,11 +79,11 @@ public partial class Home
                 batchState.CurrentStatusMessage = currentFileName;
                 StateHasChanged();
 
-                var cacheResponse = await BatchAnalyzerService.CreateTrueBatchContextCacheAsync(
+                var cacheResponse = await AzureBatchService.CreateContextCacheAsync(
                     prompt,
                     settings.GeminiApiKey,
                     settings.GeminiModel,
-                    settings.GoogleAppsScriptTrueBatchUrl,
+                    settings.AzureFunctionBaseUrl,
                     settings.ContextCacheTtlSeconds);
 
                 if (cacheResponse.Success && cacheResponse.GeminiCacheName != null)
@@ -110,16 +96,6 @@ public partial class Home
                 {
                     var cacheError = cacheResponse.Error ?? "Unknown error";
                     Console.WriteLine($"Context cache creation failed: {cacheError}, proceeding without cache");
-
-                    if (IsCorsError(cacheError))
-                    {
-                        authError = cacheError;
-                        batchState.ErrorMessage = cacheError;
-                        StateHasChanged();
-                        FinalizeAnalysisRun();
-                        return;
-                    }
-
                     batchState.CacheFallbackReason = $"Context cache creation failed: {cacheError}";
                 }
             }
@@ -139,7 +115,7 @@ public partial class Home
                 .Select(g => g.Select(x => x.file).ToList())
                 .ToList();
 
-            var allFileMappings = new Dictionary<string, TrueBatchFileMapping>();
+            var allFileMappings = new Dictionary<string, SharedModels.TrueBatchFileMapping>();
             string? currentBatchId = batchId;
 
             for (int i = 0; i < uploadChunks.Count; i++)
@@ -159,41 +135,31 @@ public partial class Home
                 batchState.UploadedFilesCount = (i * uploadChunkSize);
                 StateHasChanged();
 
-                var uploadResponse = await BatchAnalyzerService.UploadFilesToGeminiAsync(
-                    chunk,
+                var sharedFiles = chunk.Select(f => new SharedModels.DriveFile
+                {
+                    Id = f.Id,
+                    Name = f.Name,
+                    MimeType = f.MimeType,
+                    Size = f.Size
+                }).ToList();
+
+                var uploadResponse = await AzureBatchService.UploadFilesToGeminiAsync(
+                    sharedFiles,
                     AuthService.CurrentToken!.AccessToken,
                     settings.GeminiApiKey,
-                    settings.GoogleAppsScriptTrueBatchUrl,
+                    settings.AzureFunctionBaseUrl,
                     currentBatchId,
                     i);
 
-                // Add logging here
-                Console.WriteLine($"Chunk {i + 1}/{uploadChunks.Count}: Success={uploadResponse.Success}, Uploaded={uploadResponse.UploadedFiles}, Failed={uploadResponse.FailedFiles}, Total={uploadResponse.TotalFiles}, FileMappings={(uploadResponse.FileMappings?.Count ?? 0)}");
+                Console.WriteLine($"Chunk {i + 1}/{uploadChunks.Count}: Success={uploadResponse.Success}, Uploaded={uploadResponse.UploadedFiles}, Failed={uploadResponse.FailedFiles}");
                 if (!string.IsNullOrEmpty(uploadResponse.Error))
                 {
                     Console.WriteLine($"Chunk {i + 1} error: {uploadResponse.Error}");
                 }
-                if (uploadResponse.Errors != null && uploadResponse.Errors.Count > 0)
-                {
-                    Console.WriteLine($"Chunk {i + 1} file errors: {uploadResponse.Errors.Count} errors");
-                    foreach (var err in uploadResponse.Errors.Take(5)) // Log first 5 errors
-                    {
-                        Console.WriteLine($"  - {err.FileName}: {err.Error}");
-                    }
-                }
 
                 if (!uploadResponse.Success)
                 {
-                    var errorMsg = uploadResponse.Error ?? "Unknown error";
-                    if (IsCorsError(errorMsg))
-                    {
-                        authError = errorMsg;
-                    }
-                    else
-                    {
-                        authError = $"Failed to upload files: {errorMsg}";
-                    }
-
+                    authError = $"Failed to upload files: {uploadResponse.Error ?? "Unknown error"}";
                     batchState.ErrorMessage = authError;
                     currentFileName = $"Error: {authError}";
                     batchState.CurrentStatusMessage = currentFileName;
@@ -207,19 +173,6 @@ public partial class Home
                     foreach (var mapping in uploadResponse.FileMappings.Values)
                     {
                         allFileMappings[mapping.FileId] = mapping;
-                    }
-                }
-                else if (uploadResponse.UploadedFiles == 0 && uploadResponse.Success)
-                {
-                    // Log warning if chunk succeeded but no files were uploaded
-                    Console.WriteLine($"Warning: Chunk {i + 1} returned success but uploaded 0 files. Failed: {uploadResponse.FailedFiles}");
-                    if (uploadResponse.Errors != null && uploadResponse.Errors.Count > 0)
-                    {
-                        Console.WriteLine($"First few errors from chunk {i + 1}:");
-                        foreach (var err in uploadResponse.Errors.Take(3))
-                        {
-                            Console.WriteLine($"  - {err.FileName}: {err.Error}");
-                        }
                     }
                 }
 
@@ -245,19 +198,14 @@ public partial class Home
             batchState.CurrentStatusMessage = currentFileName;
             StateHasChanged();
 
-            // Debug: Log the file mappings being sent for JSONL creation
             Console.WriteLine($"[JSONL DEBUG] Creating JSONL with {allFileMappings.Count} file mappings");
-            foreach (var mapping in allFileMappings.Take(2)) // Log first 2 for debugging
-            {
-                Console.WriteLine($"[JSONL DEBUG] File: {mapping.Key} -> GeminiFileUri: {mapping.Value.GeminiFileUri}");
-            }
 
-            var jsonlResponse = await BatchAnalyzerService.CreateBatchJsonlAsync(
+            var jsonlResponse = await AzureBatchService.CreateBatchJsonlAsync(
                 allFileMappings,
                 batchState.GeminiCacheName == null ? prompt : null,
                 batchState.GeminiCacheName,
                 settings.GeminiModel,
-                settings.GoogleAppsScriptTrueBatchUrl,
+                settings.AzureFunctionBaseUrl,
                 currentBatchId!);
 
             if (!jsonlResponse.Success || string.IsNullOrEmpty(jsonlResponse.JsonlContent))
@@ -267,14 +215,16 @@ public partial class Home
                 return;
             }
 
-            // Store line mapping for C#-based result parsing (no GAS dependency)
-            batchState.LineMapping = jsonlResponse.LineMapping;
-            Console.WriteLine($"[JSONL] Stored {jsonlResponse.LineMapping?.Count ?? 0} line mappings for result correlation");
+            // Store line mapping for result parsing
+            batchState.LineMapping = jsonlResponse.LineMapping?.Select(e => new LineMappingEntry
+            {
+                LineIndex = e.LineIndex,
+                FileId = e.FileId,
+                FileName = e.FileName,
+                GeminiFileUri = e.GeminiFileUri
+            }).ToList();
 
-            // Debug: Log the JSONL content to verify format
-            Console.WriteLine($"[JSONL DEBUG] Line count: {jsonlResponse.JsonlLineCount}");
-            var firstLine = jsonlResponse.JsonlContent?.Split('\n').FirstOrDefault();
-            Console.WriteLine($"[JSONL DEBUG] First line: {firstLine}");
+            Console.WriteLine($"[JSONL] Stored {jsonlResponse.LineMapping?.Count ?? 0} line mappings");
 
             // Phase 4: Submit batch job
             batchState.CurrentPhase = TrueBatchPhase.SubmittingBatch;
@@ -282,16 +232,15 @@ public partial class Home
             batchState.CurrentStatusMessage = currentFileName;
             StateHasChanged();
 
-            var submitResponse = await BatchAnalyzerService.SubmitTrueBatchJobAsync(
+            var submitResponse = await AzureBatchService.SubmitBatchJobAsync(
                 jsonlResponse.JsonlContent,
                 settings.GeminiApiKey,
                 settings.GeminiModel,
-                settings.GoogleAppsScriptTrueBatchUrl,
+                settings.AzureFunctionBaseUrl,
                 currentBatchId!);
 
             if (!submitResponse.Success || string.IsNullOrEmpty(submitResponse.GeminiBatchName))
             {
-                // Don't add prefix - the error message already contains the full error
                 authError = submitResponse.Error ?? "Failed to submit batch job";
                 FinalizeAnalysisRun();
                 return;
@@ -308,7 +257,7 @@ public partial class Home
             batchState.CurrentStatusMessage = currentFileName;
             StateHasChanged();
 
-            await PollTrueBatchStatusAsync(submitResponse.GeminiBatchName, currentBatchId!);
+            await PollTrueBatchStatusAsync(submitResponse.GeminiBatchName, currentBatchId!, submitResponse.JsonlFileUri);
         }
         catch (OperationCanceledException)
         {
@@ -322,9 +271,7 @@ public partial class Home
         }
         finally
         {
-            // Always cleanup uploaded files and context cache on exit
-            // Use batchState.Status.BatchId which is set during initialization
-            await CleanupTrueBatchResourcesAsync(batchState?.Status?.BatchId);
+            await CleanupTrueBatchResourcesAsync(batchState?.Status?.BatchId, batchState?.GeminiCacheName);
             FinalizeAnalysisRun();
             StateHasChanged();
         }
@@ -333,41 +280,30 @@ public partial class Home
     /// <summary>
     /// Cleans up true batch resources (uploaded files, JSONL, context cache)
     /// </summary>
-    private async Task CleanupTrueBatchResourcesAsync(string? batchId)
+    private async Task CleanupTrueBatchResourcesAsync(string? batchId, string? geminiCacheName)
     {
         try
         {
-            // Only cleanup if we have a batch ID (files were uploaded)
             if (!string.IsNullOrEmpty(batchId))
             {
                 Console.WriteLine($"Cleaning up true batch resources for batch: {batchId}");
-                await BatchAnalyzerService.CleanupGeminiBatchFilesAsync(
+                await AzureBatchService.CleanupBatchAsync(
                     batchId,
                     settings.GeminiApiKey,
-                    settings.GoogleAppsScriptTrueBatchUrl);
-            }
-
-            // Also cleanup context cache if it was created
-            if (!string.IsNullOrEmpty(batchState?.GeminiCacheName))
-            {
-                Console.WriteLine($"Cleaning up context cache: {batchState.GeminiCacheName}");
-                await BatchAnalyzerService.DeleteContextCacheAsync(
-                    batchState.GeminiCacheName,
-                    settings.GeminiApiKey,
-                    settings.GoogleAppsScriptTrueBatchUrl);
+                    settings.AzureFunctionBaseUrl,
+                    geminiCacheName: geminiCacheName);
             }
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Warning: Failed to cleanup true batch resources: {ex.Message}");
-            // Don't throw - cleanup errors shouldn't prevent the UI from updating
         }
     }
 
     /// <summary>
-    /// Polls Gemini Batch API for batch job completion
+    /// Polls Azure Functions (which polls Gemini) for batch job completion
     /// </summary>
-    private async Task PollTrueBatchStatusAsync(string geminiBatchName, string batchId)
+    private async Task PollTrueBatchStatusAsync(string geminiBatchName, string batchId, string? jsonlFileUri)
     {
         var pollIntervalMs = settings.BatchPollingIntervalMs > 0 ? settings.BatchPollingIntervalMs : 30000;
         var maxPollTimeMs = settings.BatchTimeoutMinutes * 60 * 1000;
@@ -391,7 +327,7 @@ public partial class Home
             try
             {
                 pollCount++;
-                var status = await BatchAnalyzerService.PollGeminiBatchStatusAsync(geminiBatchName, settings.GeminiApiKey);
+                var status = await AzureBatchService.GetBatchStatusAsync(geminiBatchName, settings.GeminiApiKey, settings.AzureFunctionBaseUrl);
 
                 if (!status.Success)
                 {
@@ -399,21 +335,24 @@ public partial class Home
                     break;
                 }
 
-                var batchJobState = status.ToBatchJobState();
+                var batchJobState = status.Done || status.State == "SUCCEEDED" || status.State == "BATCH_STATE_SUCCEEDED"
+                    ? BatchJobState.Completed
+                    : status.State == "FAILED" || status.State == "BATCH_STATE_FAILED"
+                        ? BatchJobState.Failed
+                        : BatchJobState.Processing;
+
                 batchState!.Status!.State = batchJobState;
                 batchState.PollCount = pollCount;
                 batchState.LastPolledAt = DateTime.UtcNow;
 
-                // Show progress if stats are available
-                var statsInfo = status.Metadata?.BatchStats != null
-                    ? $" ({status.Metadata.BatchStats.CompletedRequests}/{status.Metadata.BatchStats.TotalRequests})"
+                var statsInfo = status.BatchStats != null
+                    ? $" ({status.BatchStats.CompletedRequests}/{status.BatchStats.TotalRequests})"
                     : "";
                 currentFileName = $"Batch status: {status.State ?? "unknown"}{statsInfo} (poll #{pollCount})";
                 batchState.CurrentStatusMessage = currentFileName;
                 elapsedTime = DateTime.UtcNow - (runStartTime ?? DateTime.UtcNow);
                 StateHasChanged();
 
-                // Check Done flag first (most reliable), then state string
                 if (status.Done ||
                     status.State == "SUCCEEDED" || status.State == "FAILED" ||
                     status.State == "BATCH_STATE_SUCCEEDED" || status.State == "BATCH_STATE_FAILED")
@@ -421,9 +360,7 @@ public partial class Home
                     Console.WriteLine($"[BatchPoll] Batch completed. Done={status.Done}, State={status.State}");
                     batchState.CurrentPhase = TrueBatchPhase.RetrievingResults;
 
-                    // Get responsesFile from the poll response
-                    var responsesFile = status.Response?.ResponsesFile
-                                     ?? status.Metadata?.Output?.ResponsesFile;
+                    var responsesFile = status.ResponsesFile;
                     Console.WriteLine($"[BatchPoll] ResponsesFile: {responsesFile}");
 
                     await GetTrueBatchResultsAsync(geminiBatchName, batchId, responsesFile);
@@ -455,28 +392,18 @@ public partial class Home
             batchState!.CurrentStatusMessage = currentFileName;
             StateHasChanged();
 
-            GeminiBatchResultsResponse resultsResponse;
-
-            // Use direct C# method if we have responsesFile and lineMapping (no GAS dependency)
-            if (!string.IsNullOrEmpty(responsesFile) && batchState.LineMapping != null && batchState.LineMapping.Count > 0)
-            {
-                Console.WriteLine($"[BatchResults] Using direct C# method with {batchState.LineMapping.Count} mappings");
-                resultsResponse = await BatchAnalyzerService.GetBatchResultsDirectAsync(
-                    responsesFile,
-                    settings.GeminiApiKey,
-                    batchId,
-                    batchState.LineMapping);
-            }
-            else
-            {
-                // Fallback to GAS script if direct method can't be used
-                Console.WriteLine($"[BatchResults] Falling back to GAS script (responsesFile: {responsesFile}, mappings: {batchState.LineMapping?.Count ?? 0})");
-                resultsResponse = await BatchAnalyzerService.GetGeminiBatchResultsViaScriptAsync(
-                    geminiBatchName,
-                    settings.GeminiApiKey,
-                    batchId,
-                    settings.GoogleAppsScriptTrueBatchUrl);
-            }
+            var resultsResponse = await AzureBatchService.GetBatchResultsAsync(
+                responsesFile ?? string.Empty,
+                settings.GeminiApiKey,
+                batchId,
+                settings.AzureFunctionBaseUrl,
+                batchState.LineMapping?.Select(e => new SharedModels.LineMappingEntry
+                {
+                    LineIndex = e.LineIndex,
+                    FileId = e.FileId,
+                    FileName = e.FileName,
+                    GeminiFileUri = e.GeminiFileUri
+                }).ToList());
 
             if (!resultsResponse.Success)
             {
@@ -484,18 +411,19 @@ public partial class Home
                 return;
             }
 
-            // Parse and add results
             if (resultsResponse.Results.Count > 0 || resultsResponse.Errors.Count > 0)
             {
-                var (documentResults, documentErrors) = BatchAnalyzerService.ParseBatchResults(
-                    new BatchJobResults
+                var sharedFileMap = currentBatchFileMap?.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => new SharedModels.DriveFile
                     {
-                        Success = true,
-                        BatchId = batchId,
-                        Results = resultsResponse.Results,
-                        Errors = resultsResponse.Errors
-                    },
-                    currentBatchFileMap ?? new Dictionary<string, DriveFile>());
+                        Id = kvp.Value.Id,
+                        Name = kvp.Value.Name,
+                        MimeType = kvp.Value.MimeType,
+                        Size = kvp.Value.Size
+                    }) ?? new Dictionary<string, SharedModels.DriveFile>();
+
+                var (documentResults, documentErrors) = AzureBatchService.ParseBatchResults(resultsResponse, sharedFileMap);
 
                 results.AddRange(documentResults);
                 errors.AddRange(documentErrors);
@@ -518,17 +446,6 @@ public partial class Home
                 Console.WriteLine($"[BatchResults] Warning: No results or errors returned. Response message: {resultsResponse.Message}");
             }
 
-            // Phase 6: Cleanup
-            batchState.CurrentPhase = TrueBatchPhase.CleaningUp;
-            currentFileName = "Cleaning up uploaded files...";
-            batchState.CurrentStatusMessage = currentFileName;
-            StateHasChanged();
-
-            await BatchAnalyzerService.CleanupGeminiBatchFilesAsync(
-                batchId,
-                settings.GeminiApiKey,
-                settings.GoogleAppsScriptTrueBatchUrl);
-
             batchState.CurrentPhase = TrueBatchPhase.Completed;
             currentFileName = "Batch processing complete";
             batchState.CurrentStatusMessage = currentFileName;
@@ -540,70 +457,6 @@ public partial class Home
             authError = $"Error retrieving results: {ex.Message}";
         }
     }
-
-    private static bool IsCorsError(string error)
-    {
-        return error.Contains("CORS", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("Access-Control-Allow-Origin", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Cleans up the Gemini context cache
-    /// </summary>
-    private async Task CleanupChunkContextCacheAsync()
-    {
-        if (batchState?.GeminiCacheName == null)
-            return;
-
-        try
-        {
-            currentFileName = "Cleaning up context cache...";
-            StateHasChanged();
-
-            var scriptUrl = settings.UseBatchProcessing
-                ? settings.GoogleAppsScriptTrueBatchUrl
-                : settings.GoogleAppsScriptBatchUrl;
-
-            var deleteResponse = await BatchAnalyzerService.DeleteContextCacheAsync(
-                batchState.GeminiCacheName,
-                settings.GeminiApiKey,
-                scriptUrl);
-
-            if (!deleteResponse.Success)
-            {
-                Console.WriteLine($"Context cache cleanup warning: {deleteResponse.Error}");
-            }
-            else
-            {
-                Console.WriteLine($"Context cache deleted: {batchState.GeminiCacheName}");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Exception cleaning up context cache: {ex.Message}");
-        }
-    }
-
-    private static BatchProcessingState CreateChunkBasedBatchState(int totalFiles, int totalChunks) =>
-        new()
-        {
-            IsActive = true,
-            IsChunkBased = true,
-            IsTrueBatch = false,
-            TotalFiles = totalFiles,
-            TotalChunks = totalChunks,
-            CurrentChunkIndex = 0,
-            CompletedFiles = 0,
-            FailedFiles = 0,
-            SubmittedAt = DateTime.UtcNow,
-            Status = new BatchJobStatus
-            {
-                BatchId = "chunk-based",
-                State = BatchJobState.Processing,
-                TotalFiles = totalFiles,
-                CompletedFiles = 0
-            }
-        };
 
     /// <summary>
     /// Prepares files for batch processing
@@ -714,7 +567,6 @@ public partial class Home
             {
                 authError = $"Batch processing timed out after {settings.BatchTimeoutMinutes} minutes";
                 batchCancellationTokenSource?.Cancel();
-                await CleanupChunkContextCacheAsync();
                 ResetBatchState();
                 isProcessing = false;
                 StateHasChanged();
@@ -735,7 +587,6 @@ public partial class Home
     private async Task CancelBatchProcessing()
     {
         batchCancellationTokenSource?.Cancel();
-        await CleanupChunkContextCacheAsync();
         StopBatchTimeoutTimer();
         ResetBatchState();
         FinalizeAnalysisRun();
@@ -745,9 +596,7 @@ public partial class Home
 
     private void DisposeBatch()
     {
-        dotNetRef?.Dispose();
         batchCancellationTokenSource?.Dispose();
         StopBatchTimeoutTimer();
     }
 }
-

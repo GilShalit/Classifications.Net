@@ -113,6 +113,7 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
             };
 
             var url = $"{apiBaseUrl.TrimEnd('/')}/analyze";
+
             var response = await _httpClient.PostAsJsonAsync(url, request);
             
             // Check HTTP status before attempting JSON parsing

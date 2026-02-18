@@ -31,7 +31,7 @@ public class BatchFunctions
 
     [Function("CreateContextCache")]
     public async Task<HttpResponseData> CreateContextCache(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/cache")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/cache")] HttpRequestData req)
     {
         _logger.LogInformation("CreateContextCache function triggered");
         
@@ -64,7 +64,7 @@ public class BatchFunctions
 
     [Function("DeleteContextCache")]
     public async Task<HttpResponseData> DeleteContextCache(
-        [HttpTrigger(AuthorizationLevel.Function, "delete", Route = "batch/cache")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "batch/cache")] HttpRequestData req)
     {
         _logger.LogInformation("DeleteContextCache function triggered");
         
@@ -101,7 +101,7 @@ public class BatchFunctions
 
     [Function("UploadFilesToGemini")]
     public async Task<HttpResponseData> UploadFilesToGemini(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/upload")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/upload")] HttpRequestData req)
     {
         _logger.LogInformation("UploadFilesToGemini function triggered");
         
@@ -211,7 +211,7 @@ public class BatchFunctions
 
     [Function("CreateBatchJsonl")]
     public async Task<HttpResponseData> CreateBatchJsonl(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/jsonl")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/jsonl")] HttpRequestData req)
     {
         _logger.LogInformation("CreateBatchJsonl function triggered");
         
@@ -244,7 +244,7 @@ public class BatchFunctions
 
     [Function("SubmitBatchJob")]
     public async Task<HttpResponseData> SubmitBatchJob(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/submit")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/submit")] HttpRequestData req)
     {
         _logger.LogInformation("SubmitBatchJob function triggered");
         
@@ -284,7 +284,7 @@ public class BatchFunctions
 
     [Function("GetBatchStatus")]
     public async Task<HttpResponseData> GetBatchStatus(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/status")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/status")] HttpRequestData req)
     {
         _logger.LogInformation("GetBatchStatus function triggered");
         
@@ -319,7 +319,7 @@ public class BatchFunctions
 
     [Function("GetBatchResults")]
     public async Task<HttpResponseData> GetBatchResults(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/results")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/results")] HttpRequestData req)
     {
         _logger.LogInformation("GetBatchResults function triggered");
         
@@ -358,7 +358,7 @@ public class BatchFunctions
 
     [Function("CleanupBatch")]
     public async Task<HttpResponseData> CleanupBatch(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "batch/cleanup")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/cleanup")] HttpRequestData req)
     {
         _logger.LogInformation("CleanupBatch function triggered");
         

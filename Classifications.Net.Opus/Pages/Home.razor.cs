@@ -1,4 +1,4 @@
-﻿using Classifications.Net.Opus.Helpers;
+using Classifications.Net.Opus.Helpers;
 using Classifications.Net.Opus.Models;
 using Classifications.Net.Opus.Services;
 using Classifications.Net.Opus.Components;
@@ -14,7 +14,6 @@ public partial class Home : IDisposable
 {
     [Inject] private IGoogleAuthService AuthService { get; set; } = default!;
     [Inject] private IGoogleDriveService DriveService { get; set; } = default!;
-    [Inject] private IDocumentAnalyzerService AnalyzerService { get; set; } = default!;
     [Inject] private IAzureDocumentAnalyzerService AzureAnalyzerService { get; set; } = default!;
     [Inject] private IAzureBatchAnalyzerService AzureBatchService { get; set; } = default!;
     [Inject] private ILocalStorageService LocalStorage { get; set; } = default!;
@@ -30,7 +29,7 @@ public partial class Home : IDisposable
     private List<DocumentResult> results = new();
     private List<DocumentError> errors = new();
     private List<FileProgress> fileProgressList = new();
-    
+
     private bool settingsExpanded = true;
     private bool isSigningIn = false;
     private bool isProcessing = false;
@@ -49,7 +48,7 @@ public partial class Home : IDisposable
     private DateTime? runStartTime;
     private TimeSpan elapsedTime = TimeSpan.Zero;
 
-    private bool CanStartAnalysis => 
+    private bool CanStartAnalysis =>
         AuthService.IsAuthenticated &&
         IsBackendConfigured() &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
@@ -57,35 +56,11 @@ public partial class Home : IDisposable
         currentSchema != null;
 
     /// <summary>
-    /// Checks if the backend (Azure Functions or GAS) is properly configured.
+    /// Checks if the Azure Functions backend is properly configured.
     /// </summary>
     private bool IsBackendConfigured()
     {
-        if (settings.UseAzureFunctions)
-        {
-            return !string.IsNullOrEmpty(settings.AzureFunctionBaseUrl);
-        }
-        return GetRequiredScriptUrl() != null;
-    }
-
-    /// <summary>
-    /// Gets the required script URL based on current processing mode settings.
-    /// </summary>
-    /// <returns>The appropriate script URL, or null if not configured.</returns>
-    private string? GetRequiredScriptUrl()
-    {
-        if (!settings.UseBatchProcessing)
-        {
-            // Sequential processing
-            return string.IsNullOrEmpty(settings.GoogleAppsScriptSequentialUrl) 
-                ? null 
-                : settings.GoogleAppsScriptSequentialUrl;
-        }
-        
-        // Batch Processing always uses True Batch API
-        return string.IsNullOrEmpty(settings.GoogleAppsScriptTrueBatchUrl) 
-            ? null 
-            : settings.GoogleAppsScriptTrueBatchUrl;
+        return !string.IsNullOrEmpty(settings.AzureFunctionBaseUrl);
     }
 
     /// <summary>
@@ -102,7 +77,6 @@ public partial class Home : IDisposable
     /// <summary>
     /// Resets state for a fresh analysis (non-retry mode).
     /// </summary>
-    /// <param name="statusMessage">Initial status message to display.</param>
     private void ResetForFreshAnalysis(string statusMessage)
     {
         results.Clear();
@@ -116,7 +90,6 @@ public partial class Home : IDisposable
     /// <summary>
     /// Resets state for retry mode, preserving results but clearing errors.
     /// </summary>
-    /// <param name="statusMessage">Initial status message to display.</param>
     private void ResetForRetry(string statusMessage)
     {
         errors.Clear();
@@ -128,7 +101,6 @@ public partial class Home : IDisposable
     /// Extracts retryable files from the current errors list.
     /// Excludes files that failed due to size limits.
     /// </summary>
-    /// <returns>List of files that can be retried.</returns>
     private List<DriveFile> GetRetryableFiles()
     {
         return errors
@@ -137,7 +109,7 @@ public partial class Home : IDisposable
             {
                 Id = e.FileId,
                 Name = e.FileName,
-                Size = "0" // Size unknown for retry
+                Size = "0"
             }).ToList();
     }
 
@@ -153,8 +125,6 @@ public partial class Home : IDisposable
     /// <summary>
     /// Filters files by size limit, adding errors for oversized files.
     /// </summary>
-    /// <param name="files">The files to filter.</param>
-    /// <returns>List of files within the size limit.</returns>
     private List<DriveFile> FilterFilesBySize(List<DriveFile> files)
     {
         var result = FileSizeValidator.ValidateFileSizes(files);
@@ -162,19 +132,16 @@ public partial class Home : IDisposable
         return result.ValidFiles;
     }
 
-    // Note: OnInitializedAsync is not called when the component is reused in the same session,
-    // e.g., when navigating back to this page. Manual initialization logic should be placed in
-    // a separate method and called from OnParametersSetAsync or similar lifecycle method
     protected override async Task OnInitializedAsync()
     {
         AuthService.OnAuthStateChanged += OnAuthStateChanged;
-        
+
         // Load settings from localStorage
         var storedSettings = await LocalStorage.GetItemAsync<AppSettings>("app_settings");
         if (storedSettings != null)
         {
             settings = storedSettings;
-            settingsExpanded = false; // Collapse if settings already exist
+            settingsExpanded = false;
         }
 
         // Load schema from localStorage only
@@ -188,7 +155,7 @@ public partial class Home : IDisposable
         if (!string.IsNullOrEmpty(settings.GoogleClientId))
         {
             await AuthService.InitializeAsync(settings.GoogleClientId);
-            
+
             // Try to restore session from localStorage
             await AuthService.TryRestoreSessionAsync();
         }
@@ -215,7 +182,7 @@ public partial class Home : IDisposable
         {
             await AuthService.InitializeAsync(settings.GoogleClientId);
             var token = await AuthService.SignInAsync();
-            
+
             if (token == null)
             {
                 authError = "Sign in was cancelled or failed";
@@ -249,9 +216,9 @@ public partial class Home : IDisposable
         }
 
         InitializeAnalysisRun();
-        
+
         List<DriveFile> files;
-        
+
         if (isRetry)
         {
             files = GetRetryableFiles();
@@ -262,14 +229,13 @@ public partial class Home : IDisposable
             files = new List<DriveFile>();
             ResetForFreshAnalysis("Fetching file list...");
         }
-        
+
         StateHasChanged();
 
         try
         {
             if (!isRetry)
             {
-                // Check if specific file names are provided
                 var specificNames = settings.SpecificFileNames?
                     .Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
                     .Select(name => name.Trim())
@@ -278,12 +244,10 @@ public partial class Home : IDisposable
 
                 if (specificNames?.Count > 0)
                 {
-                    // Fetch specific files by name from the folder
                     files = await DriveService.GetFilesByNamesInFolderAsync(settings.DriveFolderId, specificNames, AuthService.CurrentToken!.AccessToken);
                 }
                 else
                 {
-                    // Get list of PDF files from Drive folder
                     files = await DriveService.ListPdfFilesInFolderAsync(
                         settings.DriveFolderId,
                         AuthService.CurrentToken!.AccessToken,
@@ -293,8 +257,7 @@ public partial class Home : IDisposable
 
                 totalFiles = files.Count;
             }
-            // For retry mode, files is already set and totalFiles stays as original
-            
+
             if (files.Count == 0)
             {
                 authError = isRetry ? "No failed files to retry" : "No PDF files found in the specified folder";
@@ -305,34 +268,27 @@ public partial class Home : IDisposable
 
             StateHasChanged();
 
-            // Generate prompt from current schema
-            var prompt = currentSchema != null 
-                ? PromptGenerator.GeneratePrompt(currentSchema) 
+            var prompt = currentSchema != null
+                ? PromptGenerator.GeneratePrompt(currentSchema)
                 : throw new InvalidOperationException("No analysis schema loaded");
 
             runStartTime = DateTime.UtcNow;
 
-            // Process each file
             foreach (var file in files)
             {
                 currentFileName = file.Name;
                 currentFileStartTime = DateTime.UtcNow;
-                
-                // Add file to progress list as "processing"
+
                 fileProgressList.Add(new FileProgress(file.Name, null, false, true));
                 StateHasChanged();
 
-                // Check file size before processing
                 if (FileSizeValidator.IsOversized(file, out var fileSizeMB))
                 {
                     errors.Add(FileSizeValidator.CreateOversizedError(file, fileSizeMB));
 
                     var checkDuration = DateTime.UtcNow - currentFileStartTime.Value;
-                    
-                    // Update elapsed time since run started
                     elapsedTime = DateTime.UtcNow - runStartTime!.Value;
-                    
-                    // Update the file progress entry as failed
+
                     var index = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
                     if (index >= 0)
                     {
@@ -340,31 +296,20 @@ public partial class Home : IDisposable
                     }
 
                     StateHasChanged();
-                    continue; // Skip to next file
+                    continue;
                 }
 
-                (DocumentResult? result, DocumentError? analysisError) = settings.UseAzureFunctions
-                    ? await AzureAnalyzerService.AnalyzeDocumentAsync(
-                        ToSharedDriveFile(file),
-                        AuthService.CurrentToken!.AccessToken,
-                        settings.GeminiApiKey,
-                        settings.GeminiModel,
-                        settings.AzureFunctionBaseUrl,
-                        prompt)
-                    : await AnalyzerService.AnalyzeDocumentAsync(
-                        file,
-                        AuthService.CurrentToken!.AccessToken,
-                        settings.GeminiApiKey,
-                        settings.GeminiModel,
-                        settings.GoogleAppsScriptSequentialUrl,
-                        prompt);
+                var (result, analysisError) = await AzureAnalyzerService.AnalyzeDocumentAsync(
+                    ToSharedDriveFile(file),
+                    AuthService.CurrentToken!.AccessToken,
+                    settings.GeminiApiKey,
+                    settings.GeminiModel,
+                    settings.AzureFunctionBaseUrl,
+                    prompt);
 
                 var duration = DateTime.UtcNow - currentFileStartTime.Value;
-                
-                // Update elapsed time since run started
                 elapsedTime = DateTime.UtcNow - runStartTime!.Value;
-                
-                // Update the file progress entry
+
                 var progressIndex = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
                 if (progressIndex >= 0)
                 {
@@ -373,15 +318,13 @@ public partial class Home : IDisposable
 
                 if (result != null)
                 {
-                    // Calculate file size in MB (one decimal place) from the DriveFile.Size (bytes as string)
                     if (long.TryParse(file.Size, out var bytes))
                     {
                         result.FileSizeMB = Math.Round(bytes / (1024.0 * 1024.0), 1);
                     }
-                    
-                    // Store the analysis duration in whole seconds
+
                     result.AnalysisDurationSeconds = (int)Math.Round(duration.TotalSeconds);
-                    
+
                     results.Add(result);
                     processedCount++;
                 }
@@ -407,16 +350,13 @@ public partial class Home : IDisposable
 
     private void HandleImportCompleted(ResultsDisplayComponent.ImportResultsEventArgs args)
     {
-        // Clear existing results and load imported data
         results.Clear();
         errors.Clear();
         fileProgressList.Clear();
 
-        // Add imported data
         results.AddRange(args.ImportedResults);
         errors.AddRange(args.ImportedErrors);
 
-        // Update statistics
         totalFiles = results.Count + errors.Count;
         processedCount = results.Count;
         progressExpanded = false;
