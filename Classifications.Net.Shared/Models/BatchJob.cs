@@ -92,13 +92,19 @@ public class LineMappingEntry
 {
     [JsonPropertyName("lineIndex")]
     public int LineIndex { get; set; }
-    
+
+    /// <summary>
+    /// The key used in the JSONL request line, for reliable correlation with output lines.
+    /// </summary>
+    [JsonPropertyName("key")]
+    public string? Key { get; set; }
+
     [JsonPropertyName("fileId")]
     public string FileId { get; set; } = string.Empty;
-    
+
     [JsonPropertyName("fileName")]
     public string FileName { get; set; } = string.Empty;
-    
+
     [JsonPropertyName("geminiFileUri")]
     public string? GeminiFileUri { get; set; }
 }
