@@ -71,6 +71,17 @@ public partial class Home
             StateHasChanged();
             await Task.Delay(50);
 
+            // Cancel any in-flight batches from prior sessions before starting
+            currentFileName = "Cancelling previous batch jobs...";
+            batchState.CurrentStatusMessage = currentFileName;
+            StateHasChanged();
+
+            var cancelResult = await AzureBatchService.CancelAllBatchesAsync(
+                settings.GeminiApiKey, settings.AzureFunctionBaseUrl);
+            Console.WriteLine(cancelResult.Success
+                ? $"[Batch] Cancelled {cancelResult.CancelledCount} prior batch(es)"
+                : $"[Batch] Cancel-all warning (continuing): {cancelResult.Error}");
+
             // Phase 1: Create context cache (optional)
             if (settings.UseContextCaching)
             {
@@ -335,9 +346,13 @@ public partial class Home
                     break;
                 }
 
-                var batchJobState = status.Done || status.State == "SUCCEEDED" || status.State == "BATCH_STATE_SUCCEEDED"
+                var batchJobState = status.Done
+                    || status.State == "JOB_STATE_SUCCEEDED"
+                    || status.State == "SUCCEEDED" || status.State == "BATCH_STATE_SUCCEEDED"
                     ? BatchJobState.Completed
-                    : status.State == "FAILED" || status.State == "BATCH_STATE_FAILED"
+                    : status.State == "JOB_STATE_FAILED" || status.State == "JOB_STATE_CANCELLED"
+                        || status.State == "JOB_STATE_EXPIRED"
+                        || status.State == "FAILED" || status.State == "BATCH_STATE_FAILED"
                         ? BatchJobState.Failed
                         : BatchJobState.Processing;
 
@@ -354,6 +369,8 @@ public partial class Home
                 StateHasChanged();
 
                 if (status.Done ||
+                    status.State == "JOB_STATE_SUCCEEDED" || status.State == "JOB_STATE_FAILED" ||
+                    status.State == "JOB_STATE_CANCELLED" || status.State == "JOB_STATE_EXPIRED" ||
                     status.State == "SUCCEEDED" || status.State == "FAILED" ||
                     status.State == "BATCH_STATE_SUCCEEDED" || status.State == "BATCH_STATE_FAILED")
                 {

@@ -354,6 +354,43 @@ public class BatchFunctions
 
     #endregion
 
+    #region Cancel All Batches
+
+    [Function("CancelAllBatches")]
+    public async Task<HttpResponseData> CancelAllBatches(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/cancel-all")] HttpRequestData req)
+    {
+        _logger.LogInformation("CancelAllBatches function triggered");
+
+        try
+        {
+            var request = await req.ReadFromJsonAsync<CancelAllBatchesRequest>();
+
+            if (request == null || string.IsNullOrEmpty(request.GeminiApiKey))
+            {
+                return await CreateJsonResponseAsync(req, HttpStatusCode.BadRequest, new CancelAllBatchesResponse
+                {
+                    Success = false,
+                    Error = "Missing required field: geminiApiKey"
+                });
+            }
+
+            var result = await _batchService.CancelAllActiveBatchesAsync(request.GeminiApiKey);
+            return await CreateJsonResponseAsync(req, HttpStatusCode.OK, result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in CancelAllBatches function");
+            return await CreateJsonResponseAsync(req, HttpStatusCode.InternalServerError, new CancelAllBatchesResponse
+            {
+                Success = false,
+                Error = ex.Message
+            });
+        }
+    }
+
+    #endregion
+
     #region Cleanup
 
     [Function("CleanupBatch")]

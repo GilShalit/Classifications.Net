@@ -90,6 +90,13 @@ public interface IAzureBatchAnalyzerService
         string? geminiCacheName = null);
 
     /// <summary>
+    /// Cancels all active (non-terminal) Gemini batch jobs from prior sessions
+    /// </summary>
+    Task<SharedApi.CancelAllBatchesResponse> CancelAllBatchesAsync(
+        string geminiApiKey,
+        string apiBaseUrl);
+
+    /// <summary>
     /// Parses batch results into DocumentResult and DocumentError lists
     /// </summary>
     (List<DocumentResult> Results, List<DocumentError> Errors) ParseBatchResults(
@@ -413,6 +420,37 @@ public class AzureBatchAnalyzerService : IAzureBatchAnalyzerService
         catch (Exception ex)
         {
             return new SharedApi.CleanupBatchResponse
+            {
+                Success = false,
+                Error = ex.Message
+            };
+        }
+    }
+
+    public async Task<SharedApi.CancelAllBatchesResponse> CancelAllBatchesAsync(
+        string geminiApiKey,
+        string apiBaseUrl)
+    {
+        try
+        {
+            var request = new SharedApi.CancelAllBatchesRequest
+            {
+                GeminiApiKey = geminiApiKey
+            };
+
+            var url = $"{apiBaseUrl.TrimEnd('/')}/batch/cancel-all";
+            var response = await _httpClient.PostAsJsonAsync(url, request);
+            var result = await response.Content.ReadFromJsonAsync<SharedApi.CancelAllBatchesResponse>();
+
+            return result ?? new SharedApi.CancelAllBatchesResponse
+            {
+                Success = false,
+                Error = "Failed to parse response"
+            };
+        }
+        catch (Exception ex)
+        {
+            return new SharedApi.CancelAllBatchesResponse
             {
                 Success = false,
                 Error = ex.Message

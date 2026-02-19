@@ -375,16 +375,46 @@ public class CleanupBatchResponse
     
     [JsonPropertyName("cleanedItems")]
     public List<string> CleanedItems { get; set; } = new();
-    
+
     [JsonPropertyName("errors")]
     public List<string>? Errors { get; set; }
-    
+
     [JsonPropertyName("message")]
     public string? Message { get; set; }
-    
+
     [JsonPropertyName("error")]
     public string? Error { get; set; }
 }
 
 #endregion
 
+#region Cancel All Batches
+
+/// <summary>
+/// Request to cancel all active (non-terminal) Gemini batch jobs
+/// </summary>
+public class CancelAllBatchesRequest
+{
+    [JsonPropertyName("geminiApiKey")]
+    public string GeminiApiKey { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Response from cancel-all batches operation
+/// </summary>
+public class CancelAllBatchesResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+
+    /// <summary>
+    /// Number of batch jobs that cancel was attempted for
+    /// </summary>
+    [JsonPropertyName("cancelledCount")]
+    public int CancelledCount { get; set; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+#endregion

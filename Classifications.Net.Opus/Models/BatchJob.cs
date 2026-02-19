@@ -813,12 +813,12 @@ public class GeminiBatchStatus
             
         return State?.ToUpper() switch
         {
-            "PENDING" or "BATCH_STATE_PENDING" => BatchJobState.Pending,
-            "RUNNING" or "BATCH_STATE_RUNNING" => BatchJobState.Processing,
-            "SUCCEEDED" or "BATCH_STATE_SUCCEEDED" => BatchJobState.Completed,
-            "FAILED" or "BATCH_STATE_FAILED" => BatchJobState.Failed,
-            "CANCELLED" or "BATCH_STATE_CANCELLED" => BatchJobState.Cancelled,
-            "BATCH_STATE_EXPIRED" => BatchJobState.Failed,
+            "JOB_STATE_PENDING" or "PENDING" or "BATCH_STATE_PENDING" => BatchJobState.Pending,
+            "JOB_STATE_RUNNING" or "RUNNING" or "BATCH_STATE_RUNNING" => BatchJobState.Processing,
+            "JOB_STATE_SUCCEEDED" or "SUCCEEDED" or "BATCH_STATE_SUCCEEDED" => BatchJobState.Completed,
+            "JOB_STATE_FAILED" or "FAILED" or "BATCH_STATE_FAILED" => BatchJobState.Failed,
+            "JOB_STATE_CANCELLED" or "CANCELLED" or "BATCH_STATE_CANCELLED" => BatchJobState.Cancelled,
+            "JOB_STATE_EXPIRED" or "BATCH_STATE_EXPIRED" => BatchJobState.Failed,
             _ => BatchJobState.Pending
         };
     }

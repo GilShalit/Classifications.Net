@@ -56,6 +56,12 @@ public interface IGeminiBatchService
     /// Deletes a file from Gemini File API (delegates to IGeminiService)
     /// </summary>
     Task<bool> DeleteGeminiFileAsync(string fileName, string apiKey);
+
+    /// <summary>
+    /// Lists all Gemini batch jobs and cancels any that are still active.
+    /// Best-effort: errors are logged but do not throw.
+    /// </summary>
+    Task<CancelAllBatchesResponse> CancelAllActiveBatchesAsync(string apiKey);
 }
 
 public class GeminiBatchService : IGeminiBatchService
@@ -212,9 +218,13 @@ public class GeminiBatchService : IGeminiBatchService
                 if (string.IsNullOrEmpty(mapping.GeminiFileUri))
                     continue;
 
+                // Use FileId as the correlation key for reliable input→output mapping
+                var lineKey = mapping.FileId;
+
                 lineMapping.Add(new LineMappingEntry
                 {
                     LineIndex = jsonlLines.Count,
+                    Key = lineKey,
                     FileId = mapping.FileId,
                     FileName = mapping.FileName,
                     GeminiFileUri = mapping.GeminiFileUri
@@ -240,6 +250,8 @@ public class GeminiBatchService : IGeminiBatchService
 
                 var jsonlLine = new Dictionary<string, object>
                 {
+                    // key field enables reliable correlation of output lines to input requests
+                    ["key"] = lineKey,
                     ["request"] = new Dictionary<string, object>
                     {
                         ["contents"] = new[]
@@ -383,14 +395,15 @@ public class GeminiBatchService : IGeminiBatchService
             var modelPath = $"models/{request.GeminiModel}";
             var batchUrl = $"{GEMINI_API_BASE}/{modelPath}:batchGenerateContent?key={request.GeminiApiKey}";
 
-            var batchRequest = new
+            // REST API requires snake_case field names
+            var batchRequest = new Dictionary<string, object>
             {
-                batch = new
+                ["batch"] = new Dictionary<string, object>
                 {
-                    displayName = $"batch-{request.BatchId}",
-                    inputConfig = new
+                    ["display_name"] = $"batch-{request.BatchId}",
+                    ["input_config"] = new Dictionary<string, object>
                     {
-                        fileName = jsonlFileUri
+                        ["file_name"] = jsonlFileUri!
                     }
                 }
             };
@@ -450,14 +463,23 @@ public class GeminiBatchService : IGeminiBatchService
                 };
             }
 
+            _logger.LogDebug("Batch status response: {Response}", responseText);
+
             using var doc = JsonDocument.Parse(responseText);
             var root = doc.RootElement;
 
+            // Gemini Batch API returns an LRO: done is a top-level boolean, state is inside metadata
             var done = root.TryGetProperty("done", out var doneProp) && doneProp.GetBoolean();
+
             var state = root.TryGetProperty("metadata", out var metadata) &&
                         metadata.TryGetProperty("state", out var stateProp)
                         ? stateProp.GetString()
                         : null;
+
+            // Belt-and-suspenders: also treat known terminal state strings as done
+            if (!done)
+                done = state is "JOB_STATE_SUCCEEDED" or "JOB_STATE_FAILED"
+                    or "JOB_STATE_CANCELLED" or "JOB_STATE_EXPIRED";
 
             GeminiBatchStats? stats = null;
             if (metadata.ValueKind != JsonValueKind.Undefined &&
@@ -466,19 +488,18 @@ public class GeminiBatchService : IGeminiBatchService
                 stats = JsonSerializer.Deserialize<GeminiBatchStats>(batchStatsProp.GetRawText());
             }
 
+            // Output file: check response.responsesFile, then dest.fileName
             string? responsesFile = null;
-            if (root.TryGetProperty("response", out var responseProp))
+            if (root.TryGetProperty("response", out var responseProp) &&
+                responseProp.TryGetProperty("responsesFile", out var respFileProp))
             {
-                if (responseProp.TryGetProperty("responsesFile", out var respFileProp))
-                {
-                    responsesFile = respFileProp.GetString();
-                }
+                responsesFile = respFileProp.GetString();
             }
-            if (responsesFile == null && metadata.ValueKind != JsonValueKind.Undefined &&
-                metadata.TryGetProperty("output", out var outputProp) &&
-                outputProp.TryGetProperty("responsesFile", out var metaRespFileProp))
+            if (responsesFile == null &&
+                root.TryGetProperty("dest", out var destProp) &&
+                destProp.TryGetProperty("fileName", out var destFileNameProp))
             {
-                responsesFile = metaRespFileProp.GetString();
+                responsesFile = destFileNameProp.GetString();
             }
 
             return new GetBatchStatusResponse
@@ -528,30 +549,60 @@ public class GeminiBatchService : IGeminiBatchService
             var results = new List<BatchFileResult>();
             var errors = new List<BatchFileError>();
 
+            // Build key→mapping dictionary for reliable correlation; fall back to line index
+            var keyMapping = request.LineMapping?
+                .Where(m => m.Key != null)
+                .ToDictionary(m => m.Key!, m => m);
+
             for (int i = 0; i < lines.Length; i++)
             {
-                var mapping = request.LineMapping != null && i < request.LineMapping.Count
-                    ? request.LineMapping[i]
-                    : null;
-                var fileId = mapping?.FileId ?? $"line-{i}";
-                var fileName = mapping?.FileName ?? "unknown";
+                LineMappingEntry? mapping = null;
+                string? lineKey = null;
+                string fileId;
+                string fileName;
 
                 try
                 {
                     using var lineDoc = JsonDocument.Parse(lines[i]);
                     var lineRoot = lineDoc.RootElement;
 
+                    // Extract key for reliable correlation with input lines
+                    if (lineRoot.TryGetProperty("key", out var keyProp))
+                        lineKey = keyProp.GetString();
+
+                    if (lineKey != null && keyMapping != null)
+                        keyMapping.TryGetValue(lineKey, out mapping);
+
+                    if (mapping == null && request.LineMapping != null && i < request.LineMapping.Count)
+                        mapping = request.LineMapping[i];
+
+                    fileId = mapping?.FileId ?? lineKey ?? $"line-{i}";
+                    fileName = mapping?.FileName ?? "unknown";
+
+                    // Check for error: Gemini uses "error" or "status" (with non-zero code) to report failures
+                    string? errorMessage = null;
                     if (lineRoot.TryGetProperty("error", out var errorProp))
                     {
-                        var errorMessage = errorProp.TryGetProperty("message", out var msgProp)
+                        errorMessage = errorProp.TryGetProperty("message", out var msgProp)
                             ? msgProp.GetString()
                             : errorProp.GetRawText();
+                    }
+                    else if (lineRoot.TryGetProperty("status", out var statusProp) &&
+                             statusProp.TryGetProperty("code", out var codeProp) &&
+                             codeProp.GetInt32() != 0)
+                    {
+                        errorMessage = statusProp.TryGetProperty("message", out var statusMsgProp)
+                            ? statusMsgProp.GetString()
+                            : statusProp.GetRawText();
+                    }
 
+                    if (errorMessage != null)
+                    {
                         errors.Add(new BatchFileError
                         {
                             FileId = fileId,
                             FileName = fileName,
-                            Error = errorMessage ?? "Unknown error"
+                            Error = errorMessage
                         });
                         continue;
                     }
@@ -583,8 +634,8 @@ public class GeminiBatchService : IGeminiBatchService
                     _logger.LogWarning(ex, "JSON parse error for line {Index}", i);
                     errors.Add(new BatchFileError
                     {
-                        FileId = fileId,
-                        FileName = fileName,
+                        FileId = $"line-{i}",
+                        FileName = "unknown",
                         Error = $"JSON parse error: {ex.Message}"
                     });
                 }
@@ -620,10 +671,114 @@ public class GeminiBatchService : IGeminiBatchService
         return await _geminiService.DeleteFileAsync(fileName, apiKey);
     }
 
+    /// <summary>
+    /// Lists all Gemini batch jobs and cancels any that are not in a terminal state.
+    /// Best-effort: individual cancel failures are logged but do not propagate.
+    /// </summary>
+    public async Task<CancelAllBatchesResponse> CancelAllActiveBatchesAsync(string apiKey)
+    {
+        var terminalStates = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"
+        };
+
+        try
+        {
+            // List all batch jobs
+            var listUrl = $"{GEMINI_API_BASE}/batches?key={apiKey}";
+            var listResponse = await _httpClient.GetAsync(listUrl);
+            var listText = await listResponse.Content.ReadAsStringAsync();
+
+            if (!listResponse.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Failed to list batches ({StatusCode}): {Response}", listResponse.StatusCode, listText);
+                return new CancelAllBatchesResponse { Success = false, Error = $"List failed: {listText}" };
+            }
+
+            using var listDoc = JsonDocument.Parse(listText);
+            var root = listDoc.RootElement;
+
+            // Response: { "batches": [ { "name": "batches/xxx", "done": bool, "metadata": { "state": "..." } }, ... ] }
+            if (!root.TryGetProperty("batches", out var batchesArray) ||
+                batchesArray.ValueKind != JsonValueKind.Array)
+            {
+                _logger.LogInformation("No batches found to cancel");
+                return new CancelAllBatchesResponse { Success = true, CancelledCount = 0 };
+            }
+
+            int cancelledCount = 0;
+
+            foreach (var batch in batchesArray.EnumerateArray())
+            {
+                var batchName = batch.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+                if (string.IsNullOrEmpty(batchName)) continue;
+
+                // Check if already in a terminal state
+                var isDone = batch.TryGetProperty("done", out var doneProp) && doneProp.GetBoolean();
+                var state = batch.TryGetProperty("metadata", out var meta) &&
+                            meta.TryGetProperty("state", out var stateProp)
+                            ? stateProp.GetString()
+                            : null;
+
+                if (isDone || (state != null && terminalStates.Contains(state)))
+                {
+                    _logger.LogDebug("Skipping terminal batch {Name} (state={State})", batchName, state);
+                    continue;
+                }
+
+                // Cancel this batch
+                try
+                {
+                    var cancelUrl = $"{GEMINI_API_BASE}/{batchName}:cancel?key={apiKey}";
+                    var cancelResponse = await _httpClient.PostAsync(cancelUrl, null);
+                    if (cancelResponse.IsSuccessStatusCode)
+                    {
+                        cancelledCount++;
+                        _logger.LogInformation("Cancelled batch {Name}", batchName);
+                    }
+                    else
+                    {
+                        var cancelError = await cancelResponse.Content.ReadAsStringAsync();
+                        _logger.LogWarning("Failed to cancel batch {Name} ({StatusCode}): {Error}",
+                            batchName, cancelResponse.StatusCode, cancelError);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Exception cancelling batch {Name}", batchName);
+                }
+            }
+
+            return new CancelAllBatchesResponse { Success = true, CancelledCount = cancelledCount };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Exception in CancelAllActiveBatchesAsync");
+            return new CancelAllBatchesResponse { Success = false, Error = ex.Message };
+        }
+    }
+
     private static string? ExtractTextFromBatchResponse(JsonElement root)
     {
         try
         {
+            // Primary path: confirmed output JSONL structure from Gemini Batch API
+            // { "key": "...", "response": { "candidates": [{ "content": { "parts": [{ "text": "..." }] } }] } }
+            if (root.TryGetProperty("response", out var responseProp) &&
+                responseProp.TryGetProperty("candidates", out var responseCandidates) &&
+                responseCandidates.GetArrayLength() > 0)
+            {
+                var candidate = responseCandidates[0];
+                if (candidate.TryGetProperty("content", out var content) &&
+                    content.TryGetProperty("parts", out var parts) &&
+                    parts.GetArrayLength() > 0 &&
+                    parts[0].TryGetProperty("text", out var textProp))
+                {
+                    return textProp.GetString();
+                }
+            }
+
+            // Fallback: top-level candidates (older format or inline response)
             if (root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
             {
                 var candidate = candidates[0];
@@ -636,17 +791,14 @@ public class GeminiBatchService : IGeminiBatchService
                 }
             }
 
+            // Further fallbacks for any unexpected shapes
             if (root.TryGetProperty("text", out var directText))
-            {
                 return directText.GetString();
-            }
 
             if (root.TryGetProperty("content", out var directContent))
-            {
                 return directContent.ValueKind == JsonValueKind.String
                     ? directContent.GetString()
                     : directContent.GetRawText();
-            }
         }
         catch
         {
