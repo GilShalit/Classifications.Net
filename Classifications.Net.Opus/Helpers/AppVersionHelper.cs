@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Classifications.Net.Opus.Helpers;
+namespace Classifications.Net.Client.Helpers;
 
 /// <summary>
 /// Provides application version information.

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Classifications.Net.Opus.Models;
+namespace Classifications.Net.Client.Models;
 
 /// <summary>
 /// Represents a batch job submission request

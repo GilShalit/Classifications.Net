@@ -22,7 +22,7 @@ jobs:
         with:
           dotnet-version: '9.0.x'
       - name: Build Blazor App
-        run: dotnet publish ./Classifications.Net.Opus -c Release -o ./publish
+        run: dotnet publish ./Classifications.Net.Client -c Release -o ./publish
       - name: Build API
         run: dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
       - name: Build And Deploy

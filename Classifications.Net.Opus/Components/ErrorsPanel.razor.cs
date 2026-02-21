@@ -1,7 +1,7 @@
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 using Microsoft.AspNetCore.Components;
 
-namespace Classifications.Net.Opus.Components;
+namespace Classifications.Net.Client.Components;
 
 public partial class ErrorsPanel
 {

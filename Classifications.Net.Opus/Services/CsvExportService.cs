@@ -1,8 +1,8 @@
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 using System.Text;
 using System.Text.Json;
 
-namespace Classifications.Net.Opus.Services;
+namespace Classifications.Net.Client.Services;
 
 /// <summary>
 /// Service for generating CSV exports from analysis results

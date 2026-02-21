@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    
+    <!-- Version Information -->
+    <Version>2.1.0</Version>
+    <AssemblyTitle>Classifications.Net Document Analyzer</AssemblyTitle>
+    <Product>Document Analyzer</Product>
+    <Description>AI-powered PDF document classification and analysis tool</Description>
+    
+    <!-- Development Settings -->
+    <UserSecretsId>aspnet-Classifications.Net.Client-$(Guid)</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="9.0.10" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="9.0.10" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Classifications.Net.Shared\Classifications.Net.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

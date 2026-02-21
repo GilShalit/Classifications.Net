@@ -1,6 +1,6 @@
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 
-namespace Classifications.Net.Opus.Helpers;
+namespace Classifications.Net.Client.Helpers;
 
 /// <summary>
 /// Validates file sizes and filters files that exceed the maximum allowed size.

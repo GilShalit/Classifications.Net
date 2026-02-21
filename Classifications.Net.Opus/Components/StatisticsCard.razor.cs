@@ -1,7 +1,7 @@
-using Classifications.Net.Opus.Helpers;
+using Classifications.Net.Client.Helpers;
 using Microsoft.AspNetCore.Components;
 
-namespace Classifications.Net.Opus.Components;
+namespace Classifications.Net.Client.Components;
 
 /// <summary>
 /// Component for displaying processing statistics

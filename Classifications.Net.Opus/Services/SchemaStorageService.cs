@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 
-namespace Classifications.Net.Opus.Services;
+namespace Classifications.Net.Client.Services;
 
 /// <summary>
 /// Service for storing and retrieving analysis schemas

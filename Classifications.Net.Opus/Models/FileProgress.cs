@@ -1,4 +1,4 @@
-namespace Classifications.Net.Opus.Models;
+namespace Classifications.Net.Client.Models;
 
 /// <summary>
 /// Represents progress for a single file during document processing

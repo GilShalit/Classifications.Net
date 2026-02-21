@@ -1,7 +1,7 @@
 using Microsoft.JSInterop;
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 
-namespace Classifications.Net.Opus.Services;
+namespace Classifications.Net.Client.Services;
 
 /// <summary>
 /// Service for handling Google OAuth authentication via GIS

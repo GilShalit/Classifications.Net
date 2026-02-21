@@ -13,7 +13,7 @@
     <Description>AI-powered PDF document classification and analysis tool</Description>
     
     <!-- Development Settings -->
-    <UserSecretsId>aspnet-Classifications.Net.Opus-$(Guid)</UserSecretsId>
+    <UserSecretsId>aspnet-Classifications.Net.Client-$(Guid)</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

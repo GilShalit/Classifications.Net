@@ -1,14 +1,14 @@
-using Classifications.Net.Opus.Helpers;
-using Classifications.Net.Opus.Models;
-using Classifications.Net.Opus.Services;
-using Classifications.Net.Opus.Components;
+using Classifications.Net.Client.Helpers;
+using Classifications.Net.Client.Models;
+using Classifications.Net.Client.Services;
+using Classifications.Net.Client.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Text.Json;
 using SharedModels = Classifications.Net.Shared.Models;
 
-namespace Classifications.Net.Opus.Pages;
+namespace Classifications.Net.Client.Pages;
 
 public partial class Home : IDisposable
 {

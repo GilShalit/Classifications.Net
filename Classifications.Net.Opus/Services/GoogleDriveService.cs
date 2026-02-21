@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 
-namespace Classifications.Net.Opus.Services;
+namespace Classifications.Net.Client.Services;
 
 /// <summary>
 /// Information about a Google Drive folder

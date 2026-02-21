@@ -19,7 +19,7 @@
       "applicationUrl": "https://localhost:7219;http://localhost:7218",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_Kestrel__Certificates__Default__Path": "%APPDATA%\\ASP.NET\\https\\Classifications.Net.Opus.pfx",
+        "ASPNETCORE_Kestrel__Certificates__Default__Path": "%APPDATA%\\ASP.NET\\https\\Classifications.Net.Client.pfx",
         "ASPNETCORE_Kestrel__Certificates__Default__Password": "DevCertPassword123"
       }
     }

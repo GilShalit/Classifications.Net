@@ -1,8 +1,8 @@
-using Classifications.Net.Opus.Models;
-using Classifications.Net.Opus.Services;
+using Classifications.Net.Client.Models;
+using Classifications.Net.Client.Services;
 using Microsoft.AspNetCore.Components;
 
-namespace Classifications.Net.Opus.Components;
+namespace Classifications.Net.Client.Components;
 
 public partial class ConfigurationCard
 {

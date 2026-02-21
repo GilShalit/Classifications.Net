@@ -7,7 +7,7 @@
             "type": "process",
             "args": [
                 "build",
-                "${workspaceFolder}/Classifications.Net.Opus/Classifications.Net.Opus.csproj",
+                "${workspaceFolder}/Classifications.Net.Client/Classifications.Net.Client.csproj",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],

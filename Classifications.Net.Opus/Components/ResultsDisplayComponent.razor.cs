@@ -1,11 +1,11 @@
-using Classifications.Net.Opus.Models;
-using Classifications.Net.Opus.Services;
+using Classifications.Net.Client.Models;
+using Classifications.Net.Client.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Text.Json;
 
-namespace Classifications.Net.Opus.Components;
+namespace Classifications.Net.Client.Components;
 
 public partial class ResultsDisplayComponent
 {

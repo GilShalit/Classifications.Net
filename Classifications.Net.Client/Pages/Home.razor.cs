@@ -1,0 +1,388 @@
+using Classifications.Net.Client.Helpers;
+using Classifications.Net.Client.Models;
+using Classifications.Net.Client.Services;
+using Classifications.Net.Client.Components;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
+using System.Text.Json;
+using SharedModels = Classifications.Net.Shared.Models;
+
+namespace Classifications.Net.Client.Pages;
+
+public partial class Home : IDisposable
+{
+    [Inject] private IGoogleAuthService AuthService { get; set; } = default!;
+    [Inject] private IGoogleDriveService DriveService { get; set; } = default!;
+    [Inject] private IAzureDocumentAnalyzerService AzureAnalyzerService { get; set; } = default!;
+    [Inject] private IAzureBatchAnalyzerService AzureBatchService { get; set; } = default!;
+    [Inject] private ILocalStorageService LocalStorage { get; set; } = default!;
+    [Inject] private ISchemaStorageService SchemaStorage { get; set; } = default!;
+    [Inject] private IPromptGeneratorService PromptGenerator { get; set; } = default!;
+    [Inject] private ICsvExportService CsvExportService { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    // App version from helper
+    private static string AppVersion => AppVersionHelper.Version;
+
+    private AppSettings settings = new();
+    private List<DocumentResult> results = new();
+    private List<DocumentError> errors = new();
+    private List<FileProgress> fileProgressList = new();
+
+    private bool settingsExpanded = true;
+    private bool isSigningIn = false;
+    private bool isProcessing = false;
+    private bool progressExpanded = true;
+
+    // Schema-related state
+    private AnalysisSchema? currentSchema;
+    private bool schemaExpanded = false;
+
+    // Analysis state
+    private int totalFiles = 0;
+    private int processedCount = 0;
+    private string? currentFileName;
+    private string? authError;
+    private DateTime? currentFileStartTime;
+    private DateTime? runStartTime;
+    private TimeSpan elapsedTime = TimeSpan.Zero;
+
+    private bool CanStartAnalysis =>
+        AuthService.IsAuthenticated &&
+        IsBackendConfigured() &&
+        !string.IsNullOrEmpty(settings.GeminiApiKey) &&
+        !string.IsNullOrEmpty(settings.DriveFolderId) &&
+        currentSchema != null;
+
+    /// <summary>
+    /// Checks if the Azure Functions backend is properly configured.
+    /// </summary>
+    private bool IsBackendConfigured()
+    {
+        return !string.IsNullOrEmpty(settings.AzureFunctionBaseUrl);
+    }
+
+    /// <summary>
+    /// Initializes state for starting a new analysis run.
+    /// </summary>
+    private void InitializeAnalysisRun()
+    {
+        authError = null;
+        isProcessing = true;
+        runStartTime = DateTime.UtcNow;
+        elapsedTime = TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// Resets state for a fresh analysis (non-retry mode).
+    /// </summary>
+    private void ResetForFreshAnalysis(string statusMessage)
+    {
+        results.Clear();
+        errors.Clear();
+        fileProgressList.Clear();
+        processedCount = 0;
+        totalFiles = 0;
+        currentFileName = statusMessage;
+    }
+
+    /// <summary>
+    /// Resets state for retry mode, preserving results but clearing errors.
+    /// </summary>
+    private void ResetForRetry(string statusMessage)
+    {
+        errors.Clear();
+        fileProgressList.Clear();
+        currentFileName = statusMessage;
+    }
+
+    /// <summary>
+    /// Extracts retryable files from the current errors list.
+    /// Excludes files that failed due to size limits.
+    /// </summary>
+    private List<DriveFile> GetRetryableFiles()
+    {
+        return errors
+            .Where(e => !e.Error.Contains("exceeds maximum file size", StringComparison.OrdinalIgnoreCase))
+            .Select(e => new DriveFile
+            {
+                Id = e.FileId,
+                Name = e.FileName,
+                Size = "0"
+            }).ToList();
+    }
+
+    /// <summary>
+    /// Finalizes the analysis run state.
+    /// </summary>
+    private void FinalizeAnalysisRun()
+    {
+        isProcessing = false;
+        currentFileName = null;
+    }
+
+    /// <summary>
+    /// Filters files by size limit, adding errors for oversized files.
+    /// </summary>
+    private List<DriveFile> FilterFilesBySize(List<DriveFile> files)
+    {
+        var result = FileSizeValidator.ValidateFileSizes(files);
+        errors.AddRange(result.Errors);
+        return result.ValidFiles;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthService.OnAuthStateChanged += OnAuthStateChanged;
+
+        // Load settings from localStorage
+        var storedSettings = await LocalStorage.GetItemAsync<AppSettings>("app_settings");
+        if (storedSettings != null)
+        {
+            settings = storedSettings;
+            settingsExpanded = false;
+        }
+
+        // Load schema from localStorage only
+        currentSchema = await SchemaStorage.LoadSchemaAsync();
+        if (currentSchema == null)
+        {
+            schemaExpanded = true;
+        }
+
+        // Initialize Google Auth if client ID exists
+        if (!string.IsNullOrEmpty(settings.GoogleClientId))
+        {
+            await AuthService.InitializeAsync(settings.GoogleClientId);
+
+            // Try to restore session from localStorage
+            await AuthService.TryRestoreSessionAsync();
+        }
+    }
+
+    private void OnAuthStateChanged(GoogleAuthToken? token)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SignIn()
+    {
+        if (string.IsNullOrEmpty(settings.GoogleClientId))
+        {
+            authError = "Please enter your Google Client ID first";
+            return;
+        }
+
+        authError = null;
+        isSigningIn = true;
+        StateHasChanged();
+
+        try
+        {
+            await AuthService.InitializeAsync(settings.GoogleClientId);
+            var token = await AuthService.SignInAsync();
+
+            if (token == null)
+            {
+                authError = "Sign in was cancelled or failed";
+            }
+        }
+        catch (Exception ex)
+        {
+            authError = $"Sign in failed: {ex.Message}";
+        }
+        finally
+        {
+            isSigningIn = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SignOut()
+    {
+        await AuthService.SignOutAsync();
+    }
+
+    private async Task StartAnalysis(bool isRetry = false)
+    {
+        if (!CanStartAnalysis) return;
+
+        // Route to batch or sequential processing based on settings
+        if (settings.UseBatchProcessing)
+        {
+            await StartBatchAnalysis(isRetry);
+            return;
+        }
+
+        InitializeAnalysisRun();
+
+        List<DriveFile> files;
+
+        if (isRetry)
+        {
+            files = GetRetryableFiles();
+            ResetForRetry("Retrying failed files...");
+        }
+        else
+        {
+            files = new List<DriveFile>();
+            ResetForFreshAnalysis("Fetching file list...");
+        }
+
+        StateHasChanged();
+
+        try
+        {
+            if (!isRetry)
+            {
+                var specificNames = settings.SpecificFileNames?
+                    .Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(name => name.Trim())
+                    .Where(name => !string.IsNullOrEmpty(name))
+                    .ToList();
+
+                if (specificNames?.Count > 0)
+                {
+                    files = await DriveService.GetFilesByNamesInFolderAsync(settings.DriveFolderId, specificNames, AuthService.CurrentToken!.AccessToken);
+                }
+                else
+                {
+                    files = await DriveService.ListPdfFilesInFolderAsync(
+                        settings.DriveFolderId,
+                        AuthService.CurrentToken!.AccessToken,
+                        settings.MaxFilesToProcess,
+                        settings.SkipFiles);
+                }
+
+                totalFiles = files.Count;
+            }
+
+            if (files.Count == 0)
+            {
+                authError = isRetry ? "No failed files to retry" : "No PDF files found in the specified folder";
+                isProcessing = false;
+                StateHasChanged();
+                return;
+            }
+
+            StateHasChanged();
+
+            var prompt = currentSchema != null
+                ? PromptGenerator.GeneratePrompt(currentSchema)
+                : throw new InvalidOperationException("No analysis schema loaded");
+
+            runStartTime = DateTime.UtcNow;
+
+            foreach (var file in files)
+            {
+                currentFileName = file.Name;
+                currentFileStartTime = DateTime.UtcNow;
+
+                fileProgressList.Add(new FileProgress(file.Name, null, false, true));
+                StateHasChanged();
+
+                if (FileSizeValidator.IsOversized(file, out var fileSizeMB))
+                {
+                    errors.Add(FileSizeValidator.CreateOversizedError(file, fileSizeMB));
+
+                    var checkDuration = DateTime.UtcNow - currentFileStartTime.Value;
+                    elapsedTime = DateTime.UtcNow - runStartTime!.Value;
+
+                    var index = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
+                    if (index >= 0)
+                    {
+                        fileProgressList[index] = new FileProgress(file.Name, checkDuration, false, false);
+                    }
+
+                    StateHasChanged();
+                    continue;
+                }
+
+                var (result, analysisError) = await AzureAnalyzerService.AnalyzeDocumentAsync(
+                    ToSharedDriveFile(file),
+                    AuthService.CurrentToken!.AccessToken,
+                    settings.GeminiApiKey,
+                    settings.GeminiModel,
+                    settings.AzureFunctionBaseUrl,
+                    prompt);
+
+                var duration = DateTime.UtcNow - currentFileStartTime.Value;
+                elapsedTime = DateTime.UtcNow - runStartTime!.Value;
+
+                var progressIndex = fileProgressList.FindIndex(f => f.FileName == file.Name && f.IsProcessing);
+                if (progressIndex >= 0)
+                {
+                    fileProgressList[progressIndex] = new FileProgress(file.Name, duration, result != null, false);
+                }
+
+                if (result != null)
+                {
+                    if (long.TryParse(file.Size, out var bytes))
+                    {
+                        result.FileSizeMB = Math.Round(bytes / (1024.0 * 1024.0), 1);
+                    }
+
+                    result.AnalysisDurationSeconds = (int)Math.Round(duration.TotalSeconds);
+
+                    results.Add(result);
+                    processedCount++;
+                }
+                else if (analysisError != null)
+                {
+                    errors.Add(analysisError);
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            authError = $"Analysis failed: {ex.Message}";
+        }
+        finally
+        {
+            FinalizeAnalysisRun();
+            currentFileStartTime = null;
+            StateHasChanged();
+        }
+    }
+
+    private void HandleImportCompleted(ResultsDisplayComponent.ImportResultsEventArgs args)
+    {
+        results.Clear();
+        errors.Clear();
+        fileProgressList.Clear();
+
+        results.AddRange(args.ImportedResults);
+        errors.AddRange(args.ImportedErrors);
+
+        totalFiles = results.Count + errors.Count;
+        processedCount = results.Count;
+        progressExpanded = false;
+
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Converts local DriveFile to shared model DriveFile for Azure services
+    /// </summary>
+    private static SharedModels.DriveFile ToSharedDriveFile(DriveFile file)
+    {
+        return new SharedModels.DriveFile
+        {
+            Id = file.Id,
+            Name = file.Name,
+            MimeType = file.MimeType,
+            Size = file.Size,
+            CreatedTime = file.CreatedTime,
+            ModifiedTime = file.ModifiedTime
+        };
+    }
+
+    public void Dispose()
+    {
+        AuthService.OnAuthStateChanged -= OnAuthStateChanged;
+        DisposeBatch();
+    }
+}

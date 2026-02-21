@@ -1,4 +1,4 @@
-namespace Classifications.Net.Opus.Helpers;
+namespace Classifications.Net.Client.Helpers;
 
 /// <summary>
 /// Handles batch processing timeout with a single-fire timer.

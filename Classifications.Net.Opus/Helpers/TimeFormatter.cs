@@ -1,4 +1,4 @@
-namespace Classifications.Net.Opus.Helpers;
+namespace Classifications.Net.Client.Helpers;
 
 /// <summary>
 /// Static helper class for formatting time-related values

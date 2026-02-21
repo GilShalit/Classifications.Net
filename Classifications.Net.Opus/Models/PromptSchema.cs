@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Classifications.Net.Opus.Models;
+namespace Classifications.Net.Client.Models;
 
 /// <summary>
 /// Field types supported in the schema

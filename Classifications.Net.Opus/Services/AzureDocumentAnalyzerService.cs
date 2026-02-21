@@ -1,9 +1,9 @@
 using System.Net.Http.Json;
 using SharedApi = Classifications.Net.Shared.Api;
-using Classifications.Net.Opus.Models;
+using Classifications.Net.Client.Models;
 using SharedModels = Classifications.Net.Shared.Models;
 
-namespace Classifications.Net.Opus.Services;
+namespace Classifications.Net.Client.Services;
 
 /// <summary>
 /// Service for analyzing documents via Azure Functions API

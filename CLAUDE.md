@@ -7,7 +7,7 @@ AI-powered document classification and analysis platform. Extracts and classifie
 ## Architecture
 
 ```
-Blazor WebAssembly Frontend (Opus)
+Blazer WebAssembly Frontend (Client)
         │                 │
   JS Interop        Azure Functions API
         │                 │
@@ -25,7 +25,7 @@ Google Apps Script   Azure Functions
 
 | Project | Type | Description |
 |---------|------|-------------|
-| `Classifications.Net.Opus` | Blazor WebAssembly (.NET 9) | Frontend SPA — pages, components, services, prompt schemas |
+| `Classifications.Net.Client` | Blazor WebAssembly (.NET 9) | Frontend SPA — pages, components, services, prompt schemas |
 | `Classifications.Net.Api` | Azure Functions Isolated (.NET 9) | Backend API — Gemini integration, Drive access, batch processing |
 | `Classifications.Net.Shared` | Class Library (.NET 9) | Shared models and request/response DTOs |
 | `GoogleAppsScript/` | Google Apps Script | Alternative serverless backend |
@@ -34,11 +34,11 @@ Google Apps Script   Azure Functions
 
 - `Classifications.Net.Api/Functions/` — HTTP-triggered Azure Functions (endpoints)
 - `Classifications.Net.Api/Services/` — Gemini API, Google Drive, batch processing services
-- `Classifications.Net.Opus/Pages/` — Razor pages (main page: `Home.razor` / `Home.razor.cs`)
-- `Classifications.Net.Opus/Components/` — Reusable Razor components
-- `Classifications.Net.Opus/Services/` — Frontend services (auth, analysis, export, storage)
-- `Classifications.Net.Opus/Models/` — Frontend-specific models (AppSettings, AnalysisResult)
-- `Classifications.Net.Opus/PromptSchemas/` — Pre-configured JSON schemas for document analysis
+- `Classifications.Net.Client/Pages/` — Razor pages (main page: `Home.razor` / `Home.razor.cs`)
+- `Classifications.Net.Client/Components/` — Reusable Razor components
+- `Classifications.Net.Client/Services/` — Frontend services (auth, analysis, export, storage)
+- `Classifications.Net.Client/Models/` — Frontend-specific models (AppSettings, AnalysisResult)
+- `Classifications.Net.Client/PromptSchemas/` — Pre-configured JSON schemas for document analysis
 - `Classifications.Net.Shared/Api/` — Request/Response DTOs
 - `Classifications.Net.Shared/Models/` — Core domain models (Analysis, DriveFile, BatchJob, PromptSchema)
 
@@ -47,7 +47,7 @@ Google Apps Script   Azure Functions
 **Backend (API):**
 - .NET 9.0, Azure Functions Worker v2, Application Insights
 
-**Frontend (Opus):**
+**Frontend (Client):**
 - .NET 9.0 Blazor WebAssembly, Bootstrap CSS, JavaScript Interop
 
 **Shared:** Pure C#, no external dependencies
@@ -78,7 +78,7 @@ Google Apps Script   Azure Functions
 ./start-dev.ps1
 
 # Build frontend
-dotnet publish ./Classifications.Net.Opus -c Release -o ./publish
+dotnet publish ./Classifications.Net.Client -c Release -o ./publish
 
 # Build API
 dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish

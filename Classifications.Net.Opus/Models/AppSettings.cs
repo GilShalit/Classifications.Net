@@ -1,4 +1,4 @@
-namespace Classifications.Net.Opus.Models;
+namespace Classifications.Net.Client.Models;
 
 /// <summary>
 /// Application settings persisted in browser local storage

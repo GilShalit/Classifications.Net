@@ -5,7 +5,7 @@
             "name": "Launch and Debug Blazor WebAssembly",
             "type": "blazorwasm",
             "request": "launch",
-            "cwd": "${workspaceFolder}/Classifications.Net.Opus",
+            "cwd": "${workspaceFolder}/Classifications.Net.Client",
             "url": "https://localhost:7219",
             "browser": "chrome"
         },
