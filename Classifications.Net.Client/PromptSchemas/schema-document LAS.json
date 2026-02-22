@@ -1,0 +1,585 @@
+// Schema Field Type Options:
+//   - "string"      : Single string value
+//   - "array"       : Array of strings
+//   - "object"      : Nested object with childFields
+//   - "objectArray" : Array of objects with childFields
+//
+{
+  "name": "Prompt Schema for LAS",
+  "systemInstruction": "Analyze the provided PDF document. Extract the following structured metadata from the document.",
+  "skipSinglePageAnalysis": false,
+  "fields": {
+    "title": {
+      "displayName": "Title",
+      "type": "string",
+      "displayDescription": "Document title",
+      "promptInstruction": "A concise title containing only essential information, as it appears in or derived from the document",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "summary": {
+      "displayName": "Summary",
+      "type": "string",
+      "displayDescription": "Document summary",
+      "promptInstruction": "A summary in 100 words or less",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": 100
+    },
+    "comsTitle": {
+      "displayName": "Communication Title",
+      "type": "string",
+      "displayDescription": "Title of a communication document",
+      "promptInstruction": "If the document is a communication (letter, telegram, email, etc.), provide its subject or salutation line. Empty string if not applicable.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "date": {
+      "displayName": "Date",
+      "type": "array",
+      "displayDescription": "Document creation date(s)",
+      "promptInstruction": "Array of the date or dates when the document was created. Use only one of the following formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not fill in missing parts with default values. Order ascending. Empty array if unknown.",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "langs": {
+      "displayName": "Languages",
+      "type": "array",
+      "displayDescription": "Languages used in the document",
+      "promptInstruction": "String array of languages used in the document ordered by prominence. Empty array if the language is not specified or not applicable (e.g., for visual elements with no text).",
+      "isRequired": true,
+      "allowedValues": [
+        "English",
+        "French",
+        "Hebrew",
+        "Yiddish",
+        "German",
+        "Polish",
+        "Other",
+        "Unspecified"
+      ],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "format": {
+      "displayName": "Document Format",
+      "type": "string",
+      "displayDescription": "Format of the document",
+      "promptInstruction": "The format of the document. Choose 'mixed' only when there is a substantial handwritten part. Ignore short handwritten notes.",
+      "isRequired": true,
+      "allowedValues": [
+        "Handwritten",
+        "Print/Typewritten/Born-Digital",
+        "Print/Typewritten/Born-Digital with handwritten signature/salute",
+        "handwritten with letterhead",
+        "Mixed",
+        "Visual Element",
+        "Unknown"
+      ],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "itemClass": {
+      "displayName": "Item Class",
+      "type": "string",
+      "displayDescription": "Class of the document",
+      "promptInstruction": "The most fitting class of the document.",
+      "isRequired": true,
+      "allowedValues": [
+        "Certificate",
+        "Communication Document",
+        "Creative Fiction",
+        "Creative Nonfiction",
+        "EgoDocument",
+        "Ephemera",
+        "Image",
+        "Legal Document",
+        "Report",
+        "Medical Document",
+        "Financial_Document",
+        "Organization Papertrail",
+        "Archive Page"
+      ],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "documentType": {
+      "displayName": "Document Type",
+      "type": "array",
+      "displayDescription": "Types of the document",
+      "promptInstruction": "String array of the most fitting types of the document.",
+      "isRequired": true,
+      "allowedValues": [
+        "Letter",
+        "Multipart Correspondence",
+        "List",
+        "Receipt",
+        "Poem",
+        "Greeting Card",
+        "Note",
+        "Postcard",
+        "Business Card",
+        "Photograph",
+        "Booklet",
+        "Invitation",
+        "Telegram",
+        "Lecture",
+        "Speech",
+        "Certificate",
+        "Report",
+        "Academic Paper",
+        "Conference Program",
+        "Article",
+        "Caricature",
+        "Newspaper",
+        "News Clipping",
+        "Draft",
+        "Agreement",
+        "Form",
+        "Stationery",
+        "Brochure",
+        "Souvenir",
+        "Unrecognized",
+        "Table",
+        "Infographics",
+        "Map",
+        "Commentary",
+        "Sketch",
+        "Application",
+        "Death Notice",
+        "Web Page",
+        "Contract",
+        "Dedication",
+        "Email",
+        "Will",
+        "Diary",
+        "Calendar",
+        "Fiction",
+        "Religious Material",
+        "Minutes",
+        "Invoice",
+        "Composite Document",
+        "Doodles",
+        "Binder/Folder/Seperator",
+        "Fax"
+      ],
+      "childFields": null,
+      "maxItems": 3,
+      "maxLength": null
+    },
+    "recordState": {
+      "displayName": "Record State",
+      "type": "string",
+      "displayDescription": "State of the document",
+      "promptInstruction": "The state of the document.",
+      "isRequired": true,
+      "allowedValues": [
+        "draft",
+        "original",
+        "copy",
+        "other"
+      ],
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "subjectHeadings": {
+      "displayName": "Subject Headings",
+      "type": "array",
+      "displayDescription": "Library of Congress Subject Headings",
+      "promptInstruction": "String array of up to 3 most important Library of Congress Subject Headings, ordered by prominence (most prominent first)",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": 3,
+      "maxLength": null
+    },
+    "topics": {
+      "displayName": "Topics",
+      "type": "array",
+      "displayDescription": "Topics discussed in the document",
+      "promptInstruction": "String array of up to 5 most important topics discussed in the document, ordered by prominence (most prominent first)",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": 5,
+      "maxLength": null
+    },
+    "creationPlace": {
+      "displayName": "Creation Place",
+      "type": "object",
+      "displayDescription": "Where the document was created",
+      "promptInstruction": "The location where the document was created. Use null for unknown sub-fields. Use null for the entire object if location cannot be identified.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "street": {
+          "displayName": "Street Address",
+          "type": "string",
+          "displayDescription": "Street address",
+          "promptInstruction": "Street address if known, or null",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "city": {
+          "displayName": "City",
+          "type": "string",
+          "displayDescription": "City name",
+          "promptInstruction": "City name if known, or null. Use the name as it appears in the document.",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "region": {
+          "displayName": "State/Region",
+          "type": "string",
+          "displayDescription": "State or region",
+          "promptInstruction": "State or region if known, or null. For US states use standard 2-letter abbreviations (e.g., CA, NY, TX). For Canadian provinces use standard abbreviations (e.g., BC, ON, QC).",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "ctry": {
+          "displayName": "Country",
+          "type": "string",
+          "displayDescription": "Country name",
+          "promptInstruction": "Country if known, or null. Use standard short forms: 'USA' for United States, 'UK' for United Kingdom.",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "contributors": {
+      "displayName": "Contributors",
+      "type": "objectArray",
+      "displayDescription": "Document contributors/authors",
+      "promptInstruction": "Array of one or more contributors (authors/creators) of the document. Return names as they appear in the document. Empty array if cannot be identified.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "last": {
+          "displayName": "Surname",
+          "type": "string",
+          "displayDescription": "Contributor surname",
+          "promptInstruction": "Surname as it appears in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "given": {
+          "displayName": "Given Names",
+          "type": "string",
+          "displayDescription": "Contributor given names",
+          "promptInstruction": "Given name(s) as they appear in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "coContributors": {
+      "displayName": "Co-Contributors",
+      "type": "objectArray",
+      "displayDescription": "Document co-contributors",
+      "promptInstruction": "Array of co-contributors (secondary authors, co-signers, etc.) of the document, excluding the primary contributors. Return names as they appear in the document. Empty array if none.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "last": {
+          "displayName": "Surname",
+          "type": "string",
+          "displayDescription": "Co-contributor surname",
+          "promptInstruction": "Surname as it appears in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "given": {
+          "displayName": "Given Names",
+          "type": "string",
+          "displayDescription": "Co-contributor given names",
+          "promptInstruction": "Given name(s) as they appear in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "recipient": {
+      "displayName": "Recipient",
+      "type": "object",
+      "displayDescription": "Document recipient",
+      "promptInstruction": "The recipient of the document, only if the document class is 'Communication Document'. Use null if not applicable.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "last": {
+          "displayName": "Surname",
+          "type": "string",
+          "displayDescription": "Recipient surname",
+          "promptInstruction": "Surname as it appears in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "given": {
+          "displayName": "Given Names",
+          "type": "string",
+          "displayDescription": "Recipient given names",
+          "promptInstruction": "Given name(s) as they appear in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "recipientAddr": {
+      "displayName": "Recipient Address",
+      "type": "object",
+      "displayDescription": "Recipient's address",
+      "promptInstruction": "The recipient's address, only if the document class is 'Communication Document'. Use null for unknown sub-fields. Use null for the entire object if not applicable.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "street": {
+          "displayName": "Street Address",
+          "type": "string",
+          "displayDescription": "Street address",
+          "promptInstruction": "Street address if known, or null",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "city": {
+          "displayName": "City",
+          "type": "string",
+          "displayDescription": "City name",
+          "promptInstruction": "City name if known, or null. Use the name as it appears in the document.",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "region": {
+          "displayName": "State/Region",
+          "type": "string",
+          "displayDescription": "State or region",
+          "promptInstruction": "State or region if known, or null. For US states use standard 2-letter abbreviations (e.g., CA, NY, TX). For Canadian provinces use standard abbreviations (e.g., BC, ON, QC).",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "ctry": {
+          "displayName": "Country",
+          "type": "string",
+          "displayDescription": "Country name",
+          "promptInstruction": "Country if known, or null. Use standard short forms: 'USA' for United States, 'UK' for United Kingdom.",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "people": {
+      "displayName": "People",
+      "type": "objectArray",
+      "displayDescription": "People mentioned in the document",
+      "promptInstruction": "Array of all persons mentioned in the document, excluding contributors, co-contributors, and recipients. Return names as they appear in the document. Empty array if none.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "last": {
+          "displayName": "Surname",
+          "type": "string",
+          "displayDescription": "Person surname",
+          "promptInstruction": "Surname as it appears in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "given": {
+          "displayName": "Given Names",
+          "type": "string",
+          "displayDescription": "Person given names",
+          "promptInstruction": "Given name(s) as they appear in the document",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "places": {
+      "displayName": "Places",
+      "type": "objectArray",
+      "displayDescription": "Places mentioned in the document",
+      "promptInstruction": "Array of all places mentioned in the document excluding the creation place and recipient address. Empty array if none.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": {
+        "street": {
+          "displayName": "Street Address",
+          "type": "string",
+          "displayDescription": "Street address",
+          "promptInstruction": "Street address if known, or null",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "city": {
+          "displayName": "City",
+          "type": "string",
+          "displayDescription": "City name",
+          "promptInstruction": "City name if known, or null",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "region": {
+          "displayName": "State/Region",
+          "type": "string",
+          "displayDescription": "State or region",
+          "promptInstruction": "State or region if known, or null. For US states use standard 2-letter abbreviations. For Canadian provinces use standard abbreviations.",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        },
+        "ctry": {
+          "displayName": "Country",
+          "type": "string",
+          "displayDescription": "Country name",
+          "promptInstruction": "Country if known, or null. Use standard short forms: 'USA' for United States, 'UK' for United Kingdom.",
+          "isRequired": false,
+          "allowedValues": null,
+          "childFields": null,
+          "maxItems": null,
+          "maxLength": null
+        }
+      },
+      "maxItems": null,
+      "maxLength": null
+    },
+    "organizations": {
+      "displayName": "Organizations",
+      "type": "array",
+      "displayDescription": "Organizations mentioned in the document",
+      "promptInstruction": "String array of all organizations mentioned in the document. Empty array if none.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "events": {
+      "displayName": "Events",
+      "type": "array",
+      "displayDescription": "Events mentioned in the document",
+      "promptInstruction": "String array of all events mentioned in the document. Empty array if none.",
+      "isRequired": false,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "isPrivate": {
+      "displayName": "Private Content",
+      "type": "string",
+      "displayDescription": "Whether document contains private information",
+      "promptInstruction": "If the document contains intimate private information, return 'private'. Otherwise return an empty string.",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    },
+    "hasPersonImage": {
+      "displayName": "Person in Image",
+      "type": "string",
+      "displayDescription": "Whether document contains an image of a person",
+      "promptInstruction": "If the document contains a photograph or image depicting one or more persons, return 'yes'. Otherwise return an empty string.",
+      "isRequired": true,
+      "allowedValues": null,
+      "childFields": null,
+      "maxItems": null,
+      "maxLength": null
+    }
+  },
+  "rules": [
+    "With newspaper clippings, focus only on the main article and ignore ads and side articles.",
+    "For languages, only use values from this list: English, French, Hebrew, Yiddish, German, Polish, Other, Unspecified.",
+    "For dates, use ONLY these formats: YYYY-MM-DD, YYYY-MM, or YYYY. Do not guess or fill in unknown parts.",
+    "Order multiple items by prominence (most prominent/important first) unless otherwise specified.",
+    "For all array fields (subjectHeadings, topics, langs, documentType, organizations, events, date), always return a JSON array, even if empty [] or containing a single value [\"value\"]. Never return a plain string for these fields.",
+    "Return names exactly as they appear in the document. Do not translate or transliterate names.",
+    "For US states, always use standard 2-letter abbreviations (e.g., California → CA, New York → NY, Texas → TX, Washington → WA). For Washington, DC use 'Washington, DC'.",
+    "For countries, use standard short forms: United States → USA, United Kingdom → UK.",
+    "For Canadian provinces, use standard abbreviations: British Columbia → BC, Ontario → ON, Quebec → QC, Alberta → AB, Saskatchewan → SK, Manitoba → MB, New Brunswick → NB, Nova Scotia → NS, Prince Edward Island → PE, Newfoundland and Labrador → NL.",
+    "Ensure the JSON is valid and properly escaped."
+  ],
+  "createdAt": "2026-02-22T12:00:00.000Z",
+  "modifiedAt": "2026-02-22T12:00:00.000Z"
+}
