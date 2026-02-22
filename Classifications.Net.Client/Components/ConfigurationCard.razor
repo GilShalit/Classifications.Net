@@ -92,15 +92,15 @@
             </div>
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label">Google Drive Folder ID (Analysis)</label>
-                    <input type="text" class="form-control" @bind="Settings.DriveFolderId"
-                           placeholder="Folder ID from Google Drive URL" />
-                    <div class="form-text">The folder containing PDFs to analyze</div>
+                    <label class="form-label">Google Drive Folder Path (Analysis)</label>
+                    <input type="text" class="form-control" @bind="Settings.DriveFolderPath"
+                           placeholder="My Drive/Folder1/SubFolder" />
+                    <div class="form-text">Path as shown in Google Drive (e.g., My Drive/... or Shared with me/...)</div>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Root Folder ID (Optional)</label>
-                    <input type="text" class="form-control" @bind="Settings.RootFolderId"
-                           placeholder="Parent folder ID for export naming" />
+                    <label class="form-label">Root Folder Path (Optional)</label>
+                    <input type="text" class="form-control" @bind="Settings.RootFolderPath"
+                           placeholder="My Drive/RootFolder" />
                     <div class="form-text">Used for export filenames (path from root to analysis folder)</div>
                 </div>
                 <div class="col-md-2">

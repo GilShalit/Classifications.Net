@@ -103,6 +103,7 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 - **Retry strategy:** Exponential backoff (3 retries, 1s initial delay) for transient failures
 - **Timeouts:** 5 minutes for large file uploads, 12 seconds for file activation polling
 - **State management:** Browser local storage / IndexedDB — no server-side session state
+- **Drive folder paths:** Users specify Google Drive folders as human-readable paths (e.g., `My Drive/Folder1/Sub` or `Shared with me/Project/Docs`). The frontend resolves these to Drive folder IDs via the Google Drive API before listing files.
 - **Schemas:** User-configurable JSON schemas define what metadata to extract from documents
 
 ## Testing

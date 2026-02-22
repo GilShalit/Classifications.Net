@@ -52,7 +52,7 @@ public partial class Home : IDisposable
         AuthService.IsAuthenticated &&
         IsBackendConfigured() &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
-        !string.IsNullOrEmpty(settings.DriveFolderId) &&
+        !string.IsNullOrEmpty(settings.DriveFolderPath) &&
         currentSchema != null;
 
     /// <summary>
@@ -204,6 +204,33 @@ public partial class Home : IDisposable
         await AuthService.SignOutAsync();
     }
 
+    /// <summary>
+    /// Resolves a Google Drive folder path to a folder ID.
+    /// Returns null and sets authError if resolution fails.
+    /// </summary>
+    private async Task<string?> ResolveDriveFolderIdAsync(string folderPath, string fieldName)
+    {
+        try
+        {
+            var folderId = await DriveService.ResolveFolderPathAsync(folderPath, AuthService.CurrentToken!.AccessToken);
+            if (folderId == null)
+            {
+                authError = $"Could not find folder: {folderPath}";
+            }
+            return folderId;
+        }
+        catch (ArgumentException ex)
+        {
+            authError = $"Invalid {fieldName}: {ex.Message}";
+            return null;
+        }
+        catch (Exception ex)
+        {
+            authError = $"Failed to resolve {fieldName}: {ex.Message}";
+            return null;
+        }
+    }
+
     private async Task StartAnalysis(bool isRetry = false)
     {
         if (!CanStartAnalysis) return;
@@ -236,6 +263,21 @@ public partial class Home : IDisposable
         {
             if (!isRetry)
             {
+                // Resolve folder path to ID
+                currentFileName = "Resolving folder path...";
+                StateHasChanged();
+
+                var folderId = await ResolveDriveFolderIdAsync(settings.DriveFolderPath, "Drive folder path");
+                if (folderId == null)
+                {
+                    isProcessing = false;
+                    StateHasChanged();
+                    return;
+                }
+
+                currentFileName = "Fetching file list...";
+                StateHasChanged();
+
                 var specificNames = settings.SpecificFileNames?
                     .Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
                     .Select(name => name.Trim())
@@ -244,12 +286,12 @@ public partial class Home : IDisposable
 
                 if (specificNames?.Count > 0)
                 {
-                    files = await DriveService.GetFilesByNamesInFolderAsync(settings.DriveFolderId, specificNames, AuthService.CurrentToken!.AccessToken);
+                    files = await DriveService.GetFilesByNamesInFolderAsync(folderId, specificNames, AuthService.CurrentToken!.AccessToken);
                 }
                 else
                 {
                     files = await DriveService.ListPdfFilesInFolderAsync(
-                        settings.DriveFolderId,
+                        folderId,
                         AuthService.CurrentToken!.AccessToken,
                         settings.MaxFilesToProcess,
                         settings.SkipFiles);

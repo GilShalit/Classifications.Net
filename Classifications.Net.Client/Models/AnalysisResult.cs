@@ -181,6 +181,9 @@ public class AnalysisResultsExport
 {
     [JsonPropertyName("folderId")]
     public string FolderId { get; set; } = string.Empty;
+
+    [JsonPropertyName("folderPath")]
+    public string FolderPath { get; set; } = string.Empty;
     
     [JsonPropertyName("processedAt")]
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;

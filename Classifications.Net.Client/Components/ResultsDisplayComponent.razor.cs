@@ -25,10 +25,10 @@ public partial class ResultsDisplayComponent
     public AnalysisSchema? CurrentSchema { get; set; }
 
     [Parameter]
-    public string? DriveFolderId { get; set; }
+    public string? DriveFolderPath { get; set; }
 
     [Parameter]
-    public string? RootFolderId { get; set; }
+    public string? RootFolderPath { get; set; }
 
     // Event callback for import completion - parent needs to update its statistics
     [Parameter]
@@ -72,7 +72,7 @@ public partial class ResultsDisplayComponent
     {
         var export = new AnalysisResultsExport
         {
-            FolderId = DriveFolderId ?? string.Empty,
+            FolderPath = DriveFolderPath ?? string.Empty,
             ProcessedAt = DateTime.UtcNow,
             Documents = Results,
             Errors = Errors
@@ -91,29 +91,40 @@ public partial class ResultsDisplayComponent
         return CsvExportService.GenerateResultsCsv(CurrentSchema, Results);
     }
 
-    private async Task<string> GenerateExportFileNameAsync(string extension)
+    private Task<string> GenerateExportFileNameAsync(string extension)
     {
         try
         {
-            if (!AuthService.IsAuthenticated || string.IsNullOrEmpty(DriveFolderId))
+            if (string.IsNullOrEmpty(DriveFolderPath))
             {
-                return $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
+                return Task.FromResult($"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}");
             }
 
-            var pathParts = await DriveService.BuildFolderPathAsync(
-                DriveFolderId,
-                RootFolderId,
-                AuthService.CurrentToken!.AccessToken);
+            // Derive export name from the folder path directly
+            // Use the path relative to root if RootFolderPath is set, otherwise use analysis path
+            var effectivePath = DriveFolderPath;
+            if (!string.IsNullOrEmpty(RootFolderPath) && DriveFolderPath.StartsWith(RootFolderPath, StringComparison.OrdinalIgnoreCase))
+            {
+                // Use the portion from root folder onwards
+                effectivePath = DriveFolderPath;
+            }
 
-            var pathString = pathParts.Count > 0 
-                ? string.Join(" - ", pathParts)
+            // Strip "My Drive/" or "Shared with me/" prefix for cleaner names
+            var pathForName = effectivePath;
+            if (pathForName.StartsWith("My Drive/", StringComparison.OrdinalIgnoreCase))
+                pathForName = pathForName["My Drive/".Length..];
+            else if (pathForName.StartsWith("Shared with me/", StringComparison.OrdinalIgnoreCase))
+                pathForName = pathForName["Shared with me/".Length..];
+
+            var pathString = !string.IsNullOrEmpty(pathForName)
+                ? pathForName.Replace("/", " - ")
                 : "export";
 
-            return $"{pathString} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
+            return Task.FromResult($"{pathString} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}");
         }
         catch
         {
-            return $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}";
+            return Task.FromResult($"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}");
         }
     }
 

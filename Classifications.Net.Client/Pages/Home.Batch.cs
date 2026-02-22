@@ -490,21 +490,33 @@ public partial class Home
         else
         {
             files = [];
-            ResetForFreshAnalysis("Fetching file list...");
+            ResetForFreshAnalysis("Resolving folder path...");
         }
 
         StateHasChanged();
 
         if (!isRetry)
         {
-            files = await FetchFilesFromDriveAsync();
+            // Resolve folder path to ID
+            var folderId = await ResolveDriveFolderIdAsync(settings.DriveFolderPath, "Drive folder path");
+            if (folderId == null)
+            {
+                isProcessing = false;
+                StateHasChanged();
+                return null;
+            }
+
+            currentFileName = "Fetching file list...";
+            StateHasChanged();
+
+            files = await FetchFilesFromDriveAsync(folderId);
             totalFiles = files.Count;
         }
 
         return files;
     }
 
-    private async Task<List<DriveFile>> FetchFilesFromDriveAsync()
+    private async Task<List<DriveFile>> FetchFilesFromDriveAsync(string folderId)
     {
         var specificNames = settings.SpecificFileNames?
             .Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
@@ -515,13 +527,13 @@ public partial class Home
         if (specificNames?.Count > 0)
         {
             return await DriveService.GetFilesByNamesInFolderAsync(
-                settings.DriveFolderId,
+                folderId,
                 specificNames,
                 AuthService.CurrentToken!.AccessToken);
         }
 
         return await DriveService.ListPdfFilesInFolderAsync(
-            settings.DriveFolderId,
+            folderId,
             AuthService.CurrentToken!.AccessToken,
             settings.MaxFilesToProcess,
             settings.SkipFiles);

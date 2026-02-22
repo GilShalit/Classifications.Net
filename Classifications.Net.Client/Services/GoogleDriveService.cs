@@ -23,6 +23,12 @@ public interface IGoogleDriveService
     Task<List<DriveFile>> GetFilesByNamesInFolderAsync(string folderId, IEnumerable<string> fileNames, string accessToken);
     Task<DriveFolderInfo?> GetFolderInfoAsync(string folderId, string accessToken);
     Task<List<string>> BuildFolderPathAsync(string analysisFolderId, string? rootFolderId, string accessToken);
+
+    /// <summary>
+    /// Resolves a human-readable Drive path (e.g., "My Drive/Folder1/SubFolder" or "Shared with me/Folder1/SubFolder")
+    /// to a Google Drive folder ID.
+    /// </summary>
+    Task<string?> ResolveFolderPathAsync(string folderPath, string accessToken);
 }
 
 public class GoogleDriveService : IGoogleDriveService
@@ -139,6 +145,128 @@ public class GoogleDriveService : IGoogleDriveService
 
         // Continue up the tree
         return await BuildPathRecursiveAsync(parentId, rootFolderId, accessToken, pathParts);
+    }
+
+    /// <summary>
+    /// Resolves a human-readable Drive path to a folder ID.
+    /// Supports paths starting with "My Drive" (maps to root) or "Shared with me".
+    /// Example: "My Drive/Folder1/SubFolder" or "Shared with me/Project/Docs"
+    /// </summary>
+    public async Task<string?> ResolveFolderPathAsync(string folderPath, string accessToken)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return null;
+
+        var segments = folderPath.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (segments.Length == 0)
+            return null;
+
+        var root = segments[0];
+        var isSharedWithMe = root.Equals("Shared with me", StringComparison.OrdinalIgnoreCase);
+        var isMyDrive = root.Equals("My Drive", StringComparison.OrdinalIgnoreCase);
+
+        if (!isMyDrive && !isSharedWithMe)
+            throw new ArgumentException($"Path must start with 'My Drive' or 'Shared with me'. Got: '{root}'");
+
+        // If only the root segment, return root or null for shared
+        if (segments.Length == 1)
+        {
+            if (isMyDrive) return "root";
+            throw new ArgumentException("'Shared with me' requires at least one subfolder in the path.");
+        }
+
+        // For "Shared with me", the first subfolder must be found via sharedWithMe query
+        var remainingSegments = segments.Skip(1).ToArray();
+
+        string currentFolderId;
+        int startIndex;
+
+        if (isSharedWithMe)
+        {
+            // Search for the first folder by name among items shared with the user
+            var firstFolder = await FindSharedFolderByNameAsync(remainingSegments[0], accessToken);
+            if (firstFolder == null)
+                return null;
+
+            currentFolderId = firstFolder;
+            startIndex = 1;
+        }
+        else
+        {
+            // "My Drive" — start from root
+            currentFolderId = "root";
+            startIndex = 0;
+        }
+
+        // Walk through remaining path segments
+        for (var i = startIndex; i < remainingSegments.Length; i++)
+        {
+            var childId = await FindChildFolderByNameAsync(currentFolderId, remainingSegments[i], accessToken);
+            if (childId == null)
+                return null;
+
+            currentFolderId = childId;
+        }
+
+        return currentFolderId;
+    }
+
+    /// <summary>
+    /// Finds a folder shared with the current user by name.
+    /// </summary>
+    private async Task<string?> FindSharedFolderByNameAsync(string folderName, string accessToken)
+    {
+        var query = $"sharedWithMe=true and name='{EscapeDriveQuery(folderName)}' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+        var fields = "files(id,name)";
+        var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}&pageSize=1";
+
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        var content = await response.Content.ReadAsStringAsync();
+        var result = JsonSerializer.Deserialize<DriveFilesListResponse>(content, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        });
+
+        return result?.Files?.FirstOrDefault()?.Id;
+    }
+
+    /// <summary>
+    /// Finds a child folder by name within a parent folder.
+    /// </summary>
+    private async Task<string?> FindChildFolderByNameAsync(string parentFolderId, string folderName, string accessToken)
+    {
+        var query = $"'{parentFolderId}' in parents and name='{EscapeDriveQuery(folderName)}' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+        var fields = "files(id,name)";
+        var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}&pageSize=1";
+
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        var content = await response.Content.ReadAsStringAsync();
+        var result = JsonSerializer.Deserialize<DriveFilesListResponse>(content, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        });
+
+        return result?.Files?.FirstOrDefault()?.Id;
+    }
+
+    /// <summary>
+    /// Escapes single quotes in folder names for Google Drive API queries.
+    /// </summary>
+    private static string EscapeDriveQuery(string value)
+    {
+        return value.Replace("'", "\\'");
     }
 
     /// <summary>
