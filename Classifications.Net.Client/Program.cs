@@ -22,6 +22,7 @@ builder.Services.AddScoped<IGeminiResponseParserService, GeminiResponseParserSer
 builder.Services.AddScoped<ISchemaStorageService, SchemaStorageService>();
 builder.Services.AddScoped<IPromptGeneratorService, PromptGeneratorService>();
 builder.Services.AddScoped<ICsvExportService, CsvExportService>();
+builder.Services.AddScoped<IPostProcessingService, PostProcessingService>();
 
 // Azure Functions API services
 builder.Services.AddScoped<IAzureDocumentAnalyzerService, AzureDocumentAnalyzerService>();

@@ -143,6 +143,12 @@ public class AnalysisSchema
     public List<string> Rules { get; set; } = new();
 
     /// <summary>
+    /// Whether to apply post-processing normalization (address abbreviations, etc.) to analysis results
+    /// </summary>
+    [JsonPropertyName("enablePostProcessing")]
+    public bool EnablePostProcessing { get; set; } = false;
+
+    /// <summary>
     /// When the schema was created
     /// </summary>
     [JsonPropertyName("createdAt")]

@@ -442,6 +442,17 @@ public partial class Home
 
                 var (documentResults, documentErrors) = AzureBatchService.ParseBatchResults(resultsResponse, sharedFileMap);
 
+                if (currentSchema?.EnablePostProcessing == true)
+                {
+                    foreach (var docResult in documentResults)
+                    {
+                        if (docResult.Analysis != null)
+                        {
+                            PostProcessingService.Apply(docResult.Analysis, currentSchema);
+                        }
+                    }
+                }
+
                 results.AddRange(documentResults);
                 errors.AddRange(documentErrors);
                 processedCount = results.Count;

@@ -104,4 +104,13 @@ public partial class SchemaConfigCard
             InvokeAsync(StateHasChanged);
         });
     }
+
+    private async Task OnPostProcessingToggle(ChangeEventArgs e)
+    {
+        if (Schema == null) return;
+
+        Schema.EnablePostProcessing = e.Value is true;
+        await SchemaStorage.SaveSchemaAsync(Schema);
+        await SchemaChanged.InvokeAsync(Schema);
+    }
 }

@@ -20,6 +20,7 @@ public partial class Home : IDisposable
     [Inject] private ISchemaStorageService SchemaStorage { get; set; } = default!;
     [Inject] private IPromptGeneratorService PromptGenerator { get; set; } = default!;
     [Inject] private ICsvExportService CsvExportService { get; set; } = default!;
+    [Inject] private IPostProcessingService PostProcessingService { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
     // App version from helper
@@ -366,6 +367,11 @@ public partial class Home : IDisposable
                     }
 
                     result.AnalysisDurationSeconds = (int)Math.Round(duration.TotalSeconds);
+
+                    if (currentSchema?.EnablePostProcessing == true && result.Analysis != null)
+                    {
+                        PostProcessingService.Apply(result.Analysis, currentSchema);
+                    }
 
                     results.Add(result);
                     processedCount++;

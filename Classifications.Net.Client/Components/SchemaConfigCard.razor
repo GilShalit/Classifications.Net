@@ -31,6 +31,15 @@
                     <InputFile OnChange="HandleImport" accept=".json" style="display: none;" />
                 </label>
             </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="postProcessingToggle"
+                       checked="@(Schema?.EnablePostProcessing == true)"
+                       disabled="@(Schema == null)"
+                       @onchange="OnPostProcessingToggle" />
+                <label class="form-check-label text-muted" for="postProcessingToggle">
+                    Enable post-processing (normalize addresses: US states, countries, provinces)
+                </label>
+            </div>
             @if (!string.IsNullOrEmpty(schemaMessage))
             {
                 <div class="mt-2 @(schemaMessageIsError ? "text-danger" : "text-success")">@schemaMessage</div>
