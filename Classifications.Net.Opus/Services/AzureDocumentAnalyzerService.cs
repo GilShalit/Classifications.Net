@@ -16,7 +16,8 @@ public interface IAzureDocumentAnalyzerService
         string geminiApiKey, 
         string geminiModel, 
         string apiBaseUrl,
-        string prompt);
+        string prompt,
+        CancellationToken cancellationToken = default);
 }
 
 public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
@@ -39,13 +40,15 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
         string geminiApiKey, 
         string geminiModel, 
         string apiBaseUrl,
-        string prompt)
+        string prompt,
+        CancellationToken cancellationToken = default)
     {
         DocumentError? lastError = null;
         
         for (int attempt = 1; attempt <= MaxRetries; attempt++)
         {
-            var (result, error) = await TryAnalyzeOnceAsync(file, accessToken, geminiApiKey, geminiModel, apiBaseUrl, prompt);
+            cancellationToken.ThrowIfCancellationRequested();
+            var (result, error) = await TryAnalyzeOnceAsync(file, accessToken, geminiApiKey, geminiModel, apiBaseUrl, prompt, cancellationToken);
             
             if (result != null)
             {
@@ -58,7 +61,7 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
             {
                 var delayMs = RetryDelayMs * (int)Math.Pow(2, attempt - 1);
                 Console.WriteLine($"Attempt {attempt} failed for '{file.Name}': {error.Error}. Retrying in {delayMs}ms...");
-                await Task.Delay(delayMs);
+                await Task.Delay(delayMs, cancellationToken);
                 continue;
             }
             
@@ -98,7 +101,8 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
         string geminiApiKey, 
         string geminiModel, 
         string apiBaseUrl,
-        string prompt)
+        string prompt,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -114,7 +118,7 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
 
             var url = $"{apiBaseUrl.TrimEnd('/')}/analyze";
 
-            var response = await _httpClient.PostAsJsonAsync(url, request);
+            var response = await _httpClient.PostAsJsonAsync(url, request, cancellationToken);
             
             // Check HTTP status before attempting JSON parsing
             // Azure managed API returns non-JSON error responses on timeout/failure
@@ -185,6 +189,10 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
                     RawResponse = analyzerResponse.RawText
                 });
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw; // Re-throw cancellation to let the caller handle it
         }
         catch (TaskCanceledException)
         {
