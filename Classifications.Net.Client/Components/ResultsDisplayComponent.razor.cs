@@ -30,6 +30,9 @@ public partial class ResultsDisplayComponent
     [Parameter]
     public string? RootFolderPath { get; set; }
 
+    [Parameter]
+    public bool UseSampling { get; set; }
+
     // Event callback for import completion - parent needs to update its statistics
     [Parameter]
     public EventCallback<ImportResultsEventArgs> OnImportCompleted { get; set; }
@@ -95,6 +98,22 @@ public partial class ResultsDisplayComponent
     {
         try
         {
+            if (UseSampling)
+            {
+                var samplingPrefix = "Sampling";
+                if (!string.IsNullOrEmpty(RootFolderPath))
+                {
+                    var rootName = RootFolderPath.TrimEnd('/');
+                    var lastSlash = rootName.LastIndexOf('/');
+                    if (lastSlash >= 0)
+                        rootName = rootName[(lastSlash + 1)..];
+
+                    if (!string.IsNullOrEmpty(rootName))
+                        samplingPrefix = $"{rootName} - Sampling";
+                }
+                return Task.FromResult($"{samplingPrefix} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}");
+            }
+
             if (string.IsNullOrEmpty(DriveFolderPath))
             {
                 return Task.FromResult($"{DateTime.Now:yyyy-MM-dd HH-mm-ss}.{extension}");
