@@ -76,6 +76,12 @@
                             Cancel
                         </button>
                     }
+                    @if (isProcessing && !settings.UseBatchProcessing)
+                    {
+                        <button class="btn btn-outline-danger btn-sm" @onclick="CancelSequentialRun">
+                            Cancel
+                        </button>
+                    }
                     <button class="btn btn-accent btn-lg" @onclick="() => StartAnalysis()"
                             disabled="@(!CanStartAnalysis || isProcessing)">
                         @if (isProcessing)

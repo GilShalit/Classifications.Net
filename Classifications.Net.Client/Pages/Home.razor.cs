@@ -35,6 +35,7 @@ public partial class Home : IDisposable
     private bool isSigningIn = false;
     private bool isProcessing = false;
     private bool progressExpanded = true;
+    private CancellationTokenSource? _sequentialCts;
 
     // Schema-related state
     private AnalysisSchema? currentSchema;
@@ -326,8 +327,13 @@ public partial class Home : IDisposable
 
             runStartTime = DateTime.UtcNow;
 
+            _sequentialCts = new CancellationTokenSource();
+            var cancellationToken = _sequentialCts.Token;
+
             foreach (var file in files)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 currentFileName = file.Name;
                 currentFileStartTime = DateTime.UtcNow;
 
@@ -357,7 +363,8 @@ public partial class Home : IDisposable
                     settings.GeminiApiKey,
                     settings.GeminiModel,
                     settings.AzureFunctionBaseUrl,
-                    prompt);
+                    prompt,
+                    cancellationToken);
 
                 var duration = DateTime.UtcNow - currentFileStartTime.Value;
                 elapsedTime = DateTime.UtcNow - runStartTime!.Value;
@@ -393,16 +400,39 @@ public partial class Home : IDisposable
                 StateHasChanged();
             }
         }
+        catch (OperationCanceledException)
+        {
+            authError = "Sequential processing cancelled";
+        }
         catch (Exception ex)
         {
             authError = $"Analysis failed: {ex.Message}";
         }
         finally
         {
+            // Mark any in-progress file as stopped (e.g. after cancellation)
+            for (int i = 0; i < fileProgressList.Count; i++)
+            {
+                if (fileProgressList[i].IsProcessing)
+                {
+                    var elapsed = currentFileStartTime.HasValue
+                        ? DateTime.UtcNow - currentFileStartTime.Value
+                        : (TimeSpan?)null;
+                    fileProgressList[i] = new FileProgress(fileProgressList[i].FileName, elapsed, false, false);
+                }
+            }
+
+            _sequentialCts?.Dispose();
+            _sequentialCts = null;
             FinalizeAnalysisRun();
             currentFileStartTime = null;
             StateHasChanged();
         }
+    }
+
+    private void CancelSequentialRun()
+    {
+        _sequentialCts?.Cancel();
     }
 
     private void HandleImportCompleted(ResultsDisplayComponent.ImportResultsEventArgs args)
@@ -440,6 +470,7 @@ public partial class Home : IDisposable
     public void Dispose()
     {
         AuthService.OnAuthStateChanged -= OnAuthStateChanged;
+        _sequentialCts?.Dispose();
         DisposeBatch();
     }
 }

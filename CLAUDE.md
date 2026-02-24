@@ -107,6 +107,8 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 - **Drive folder paths:** Users specify Google Drive folders as human-readable paths (e.g., `My Drive/Folder1/Sub` or `Shared with me/Project/Docs`). The frontend resolves these to Drive folder IDs via the Google Drive API before listing files.
 - **Schemas:** User-configurable JSON schemas define what metadata to extract from documents
 - **Sampling mode:** Optional setting that collects sample files by visiting each sub-folder under the Drive folder path and taking the first 2 PDF files from each. Works with both sequential and batch analysis.
+- **Sequential cancellation:** Cancel button triggers `CancellationTokenSource`, aborting the in-flight HTTP request immediately on the client side. Remaining files are skipped. The `finally` block marks any in-progress file entries as stopped so UI spinners clear correctly.
+- **Batch cancellation:** Cancel button cancels the `CancellationTokenSource`, stops the timeout timer, and resets batch state (`CancelBatchProcessing` in `Home.Batch.cs`).
 
 ## Testing
 
