@@ -44,6 +44,12 @@ public class AppSettings
     /// Number of files to upload per chunk when using True Batch Processing
     /// </summary>
     public int TrueBatchUploadChunkSize { get; set; } = 50;
+
+    /// <summary>
+    /// When enabled, collects sample files by taking the first 2 PDF files from each sub-folder
+    /// of the Drive folder path, instead of listing files from the folder directly.
+    /// </summary>
+    public bool UseSampling { get; set; } = false;
 }
 
 /// <summary>

@@ -53,7 +53,9 @@ public partial class Home : IDisposable
         AuthService.IsAuthenticated &&
         IsBackendConfigured() &&
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
-        !string.IsNullOrEmpty(settings.DriveFolderPath) &&
+        (settings.UseSampling
+            ? !string.IsNullOrEmpty(settings.RootFolderPath)
+            : !string.IsNullOrEmpty(settings.DriveFolderPath)) &&
         currentSchema != null;
 
     /// <summary>
@@ -268,7 +270,8 @@ public partial class Home : IDisposable
                 currentFileName = "Resolving folder path...";
                 StateHasChanged();
 
-                var folderId = await ResolveDriveFolderIdAsync(settings.DriveFolderPath, "Drive folder path");
+                var folderPath = settings.UseSampling ? settings.RootFolderPath : settings.DriveFolderPath;
+                var folderId = await ResolveDriveFolderIdAsync(folderPath, "Drive folder path");
                 if (folderId == null)
                 {
                     isProcessing = false;
@@ -288,6 +291,12 @@ public partial class Home : IDisposable
                 if (specificNames?.Count > 0)
                 {
                     files = await DriveService.GetFilesByNamesInFolderAsync(folderId, specificNames, AuthService.CurrentToken!.AccessToken);
+                }
+                else if (settings.UseSampling)
+                {
+                    files = await DriveService.ListSampledFilesAsync(
+                        folderId,
+                        AuthService.CurrentToken!.AccessToken);
                 }
                 else
                 {

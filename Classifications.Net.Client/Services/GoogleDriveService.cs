@@ -29,6 +29,16 @@ public interface IGoogleDriveService
     /// to a Google Drive folder ID.
     /// </summary>
     Task<string?> ResolveFolderPathAsync(string folderPath, string accessToken);
+
+    /// <summary>
+    /// Lists immediate sub-folders of a given folder.
+    /// </summary>
+    Task<List<DriveFolderInfo>> ListSubFoldersAsync(string parentFolderId, string accessToken);
+
+    /// <summary>
+    /// Collects sample PDF files by taking the first <paramref name="filesPerFolder"/> files from each sub-folder.
+    /// </summary>
+    Task<List<DriveFile>> ListSampledFilesAsync(string parentFolderId, string accessToken, int filesPerFolder = 2);
 }
 
 public class GoogleDriveService : IGoogleDriveService
@@ -365,6 +375,77 @@ public class GoogleDriveService : IGoogleDriveService
         }
         
         return filesToReturn.ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<List<DriveFolderInfo>> ListSubFoldersAsync(string parentFolderId, string accessToken)
+    {
+        var folders = new List<DriveFolderInfo>();
+        string? pageToken = null;
+
+        var query = $"'{parentFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false";
+        var fields = "files(id,name,parents),nextPageToken";
+
+        do
+        {
+            var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}&orderBy=name&pageSize=100";
+
+            if (!string.IsNullOrEmpty(pageToken))
+            {
+                url += $"&pageToken={Uri.EscapeDataString(pageToken)}";
+            }
+
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+            var response = await _httpClient.SendAsync(request);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                throw new Exception($"Failed to list sub-folders: {response.StatusCode} - {errorContent}");
+            }
+
+            var content = await response.Content.ReadAsStringAsync();
+            var result = JsonSerializer.Deserialize<SubFoldersListResponse>(content, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            if (result?.Files != null)
+            {
+                folders.AddRange(result.Files);
+            }
+
+            pageToken = result?.NextPageToken;
+
+        } while (!string.IsNullOrEmpty(pageToken));
+
+        return folders;
+    }
+
+    /// <inheritdoc />
+    public async Task<List<DriveFile>> ListSampledFilesAsync(string parentFolderId, string accessToken, int filesPerFolder = 2)
+    {
+        var subFolders = await ListSubFoldersAsync(parentFolderId, accessToken);
+        var sampledFiles = new List<DriveFile>();
+
+        foreach (var folder in subFolders)
+        {
+            var files = await ListPdfFilesInFolderAsync(folder.Id, accessToken, maxFiles: filesPerFolder, skipFiles: 0);
+            sampledFiles.AddRange(files);
+        }
+
+        return sampledFiles;
+    }
+
+    /// <summary>
+    /// Response wrapper for sub-folder listing from Google Drive API
+    /// </summary>
+    private class SubFoldersListResponse
+    {
+        public List<DriveFolderInfo>? Files { get; set; }
+        public string? NextPageToken { get; set; }
     }
 }
 

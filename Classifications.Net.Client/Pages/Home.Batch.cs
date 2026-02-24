@@ -509,7 +509,8 @@ public partial class Home
         if (!isRetry)
         {
             // Resolve folder path to ID
-            var folderId = await ResolveDriveFolderIdAsync(settings.DriveFolderPath, "Drive folder path");
+            var folderPath = settings.UseSampling ? settings.RootFolderPath : settings.DriveFolderPath;
+            var folderId = await ResolveDriveFolderIdAsync(folderPath, "Drive folder path");
             if (folderId == null)
             {
                 isProcessing = false;
@@ -540,6 +541,13 @@ public partial class Home
             return await DriveService.GetFilesByNamesInFolderAsync(
                 folderId,
                 specificNames,
+                AuthService.CurrentToken!.AccessToken);
+        }
+
+        if (settings.UseSampling)
+        {
+            return await DriveService.ListSampledFilesAsync(
+                folderId,
                 AuthService.CurrentToken!.AccessToken);
         }
 

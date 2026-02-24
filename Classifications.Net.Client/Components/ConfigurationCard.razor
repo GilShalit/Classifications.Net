@@ -44,6 +44,15 @@
                            placeholder="http://localhost:7071/api or https://your-func.azurewebsites.net/api" />
                     <div class="form-text">Base URL for Azure Functions API endpoints</div>
                 </div>
+                <div class="col-md-4 d-flex align-items-center">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" @bind="Settings.UseSampling" id="useSampling">
+                        <label class="form-check-label" for="useSampling">
+                            <strong>Sampling</strong>
+                        </label>
+                    </div>
+                    <div class="form-text ms-2">Take first 2 files from each sub-folder</div>
+                </div>
             </div>
 
             <div class="col-12">
@@ -94,11 +103,20 @@
                 <div class="col-md-4">
                     <label class="form-label">Google Drive Folder Path (Analysis)</label>
                     <input type="text" class="form-control" @bind="Settings.DriveFolderPath"
-                           placeholder="My Drive/Folder1/SubFolder" />
-                    <div class="form-text">Path as shown in Google Drive (e.g., My Drive/... or Shared with me/...)</div>
+                           placeholder="My Drive/Folder1/SubFolder" disabled="@Settings.UseSampling" />
+                    <div class="form-text">
+                        @if (Settings.UseSampling)
+                        {
+                            <span>Disabled — sampling uses Root Folder Path</span>
+                        }
+                        else
+                        {
+                            <span>Path as shown in Google Drive (e.g., My Drive/... or Shared with me/...)</span>
+                        }
+                    </div>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Root Folder Path (Optional)</label>
+                    <label class="form-label">Root Folder Path</label>
                     <input type="text" class="form-control" @bind="Settings.RootFolderPath"
                            placeholder="My Drive/RootFolder" />
                     <div class="form-text">Used for export filenames (path from root to analysis folder)</div>
@@ -106,13 +124,13 @@
                 <div class="col-md-2">
                     <label class="form-label">Skip Files</label>
                     <input type="number" class="form-control" @bind="Settings.SkipFiles"
-                           min="0" max="1000" />
+                           min="0" max="1000" disabled="@Settings.UseSampling" />
                     <div class="form-text">Files to skip</div>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">Max Files</label>
                     <input type="number" class="form-control" @bind="Settings.MaxFilesToProcess"
-                           min="1" max="100" />
+                           min="1" max="100" disabled="@Settings.UseSampling" />
                     <div class="form-text">Files to process</div>
                 </div>
                 <div class="col-md-12">
