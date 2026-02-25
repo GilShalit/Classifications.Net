@@ -31,17 +31,6 @@
       "maxItems": null,
       "maxLength": 100
     },
-    "comsTitle": {
-      "displayName": "Communication Title",
-      "type": "string",
-      "displayDescription": "Title of a communication document",
-      "promptInstruction": "If the document is a communication (letter, telegram, email, etc.), provide its subject or salutation line. Empty string if not applicable.",
-      "isRequired": false,
-      "allowedValues": null,
-      "childFields": null,
-      "maxItems": null,
-      "maxLength": null
-    },
     "date": {
       "displayName": "Date",
       "type": "array",

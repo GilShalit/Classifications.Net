@@ -43,6 +43,9 @@ public class PostProcessingService : IPostProcessingService
                 analysis.Fields[field.Name] = normalized.Value;
             }
         }
+
+        // Generate comsTitle for Communication Documents
+        GenerateComsTitle(analysis);
     }
 
     /// <summary>
@@ -355,6 +358,134 @@ public class PostProcessingService : IPostProcessingService
 
         // Return null if nothing changed to avoid unnecessary rebuilds
         return normalized != null && normalized != text ? normalized : null;
+    }
+
+    // ─── Communication Document Title Generation ──────────────────────────────
+
+    /// <summary>
+    /// Generates a comsTitle field for Communication Document items by combining
+    /// document type, contributors, recipient, and date.
+    /// Format: "{documentType} from {contributors} to {recipient}, {date}"
+    /// </summary>
+    private static void GenerateComsTitle(DynamicAnalysis analysis)
+    {
+        if (!analysis.Fields.TryGetValue("itemClass", out var itemClassElement))
+            return;
+
+        if (itemClassElement.ValueKind != JsonValueKind.String ||
+            itemClassElement.GetString() != "Communication Document")
+            return;
+
+        var docType = GetStringArrayJoined(analysis, "documentType") ?? "";
+        var contributors = GetPersonArrayJoined(analysis, "contributors");
+        var recipient = GetPersonJoined(analysis, "recipient");
+        var date = GetStringArrayJoined(analysis, "date");
+
+        var result = docType;
+
+        if (!string.IsNullOrEmpty(contributors))
+            result += " from " + contributors;
+
+        if (!string.IsNullOrEmpty(recipient))
+            result += " to " + recipient;
+
+        if (!string.IsNullOrEmpty(date))
+            result += ", " + date;
+
+        result = result.Trim();
+
+        if (!string.IsNullOrEmpty(result))
+        {
+            analysis.Fields["coms_title"] = JsonSerializer.SerializeToElement(result);
+        }
+    }
+
+    /// <summary>
+    /// Joins a string array field into a single comma-separated string.
+    /// Also handles a plain string value.
+    /// </summary>
+    private static string? GetStringArrayJoined(DynamicAnalysis analysis, string fieldName)
+    {
+        if (!analysis.Fields.TryGetValue(fieldName, out var element))
+            return null;
+
+        if (element.ValueKind == JsonValueKind.String)
+            return element.GetString();
+
+        if (element.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var values = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            var val = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
+            if (!string.IsNullOrWhiteSpace(val))
+                values.Add(val!);
+        }
+
+        return values.Count > 0 ? string.Join(", ", values) : null;
+    }
+
+    /// <summary>
+    /// Formats a single person object (with last/given child fields) as "Given Last".
+    /// </summary>
+    private static string? GetPersonJoined(DynamicAnalysis analysis, string fieldName)
+    {
+        if (!analysis.Fields.TryGetValue(fieldName, out var element))
+            return null;
+
+        if (element.ValueKind != JsonValueKind.Object)
+            return null;
+
+        return FormatPersonName(element);
+    }
+
+    /// <summary>
+    /// Formats an objectArray of persons (each with last/given) as comma-separated names.
+    /// </summary>
+    private static string? GetPersonArrayJoined(DynamicAnalysis analysis, string fieldName)
+    {
+        if (!analysis.Fields.TryGetValue(fieldName, out var element))
+            return null;
+
+        if (element.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var names = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                var name = FormatPersonName(item);
+                if (!string.IsNullOrWhiteSpace(name))
+                    names.Add(name!);
+            }
+        }
+
+        return names.Count > 0 ? string.Join(", ", names) : null;
+    }
+
+    /// <summary>
+    /// Formats a person JSON object with "given" and "last" properties as "Given Last".
+    /// </summary>
+    private static string? FormatPersonName(JsonElement personElement)
+    {
+        string? given = null;
+        string? last = null;
+
+        if (personElement.TryGetProperty("given", out var givenEl) && givenEl.ValueKind == JsonValueKind.String)
+            given = givenEl.GetString();
+
+        if (personElement.TryGetProperty("last", out var lastEl) && lastEl.ValueKind == JsonValueKind.String)
+            last = lastEl.GetString();
+
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(given))
+            parts.Add(given!);
+        if (!string.IsNullOrWhiteSpace(last))
+            parts.Add(last!);
+
+        return parts.Count > 0 ? string.Join(" ", parts) : null;
     }
 
     // ─── Address Normalization Logic ────────────────────────────────────────────
