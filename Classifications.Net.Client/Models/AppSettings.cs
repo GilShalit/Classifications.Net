@@ -23,7 +23,7 @@ public class AppSettings
     /// Optional root folder path for export naming (e.g., "My Drive/RootFolder")
     /// </summary>
     public string RootFolderPath { get; set; } = string.Empty;
-    public int MaxFilesToProcess { get; set; } = 5;
+    public int MaxFilesToProcess { get; set; } = 0;
     public int SkipFiles { get; set; } = 0;
     public string SpecificFileNames { get; set; } = string.Empty;
 

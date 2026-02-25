@@ -70,7 +70,7 @@ Google Apps Script   Azure Functions
 - `IGeminiResponseParserService` — Parses Gemini JSON responses
 - `ICsvExportService` — CSV export of results
 - `ISchemaStorageService` — Browser local storage for schemas
-- `IPostProcessingService` — Client-side post-processing of analysis results (address normalization: US states, Canadian provinces, UK regions → abbreviations; country names → USA/UK; city variants like "Washington D.C." → "Washington, DC"). Runs after Gemini response parsing. Controlled by `EnablePostProcessing` on the schema (stored in the schema JSON in local storage; has no effect on the Gemini prompt). Applied per-file in sequential runs and over all results in batch runs.
+- `IPostProcessingService` — Client-side post-processing of analysis results (address normalization: US states, Canadian provinces, UK regions → abbreviations; country names → USA/UK; city variants like "Washington D.C." → "Washington, DC"). Also generates a `coms_title` field for Communication Documents by combining document type, contributors, recipient, and date (format: "{type} from {contributors} to {recipient}, {date}"). Runs after Gemini response parsing. Controlled by `EnablePostProcessing` on the schema (stored in the schema JSON in local storage; has no effect on the Gemini prompt). Applied per-file in sequential runs and over all results in batch runs.
 
 ## Build & Deploy
 
@@ -106,6 +106,7 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 - **State management:** Browser local storage / IndexedDB — no server-side session state
 - **Drive folder paths:** Users specify Google Drive folders as human-readable paths (e.g., `My Drive/Folder1/Sub` or `Shared with me/Project/Docs`). The frontend resolves these to Drive folder IDs via the Google Drive API before listing files.
 - **Schemas:** User-configurable JSON schemas define what metadata to extract from documents
+- **Max Files setting:** `MaxFilesToProcess` defaults to 0, meaning "process all files." The call sites convert 0 to `null` before passing to `ListPdfFilesInFolderAsync(int? maxFiles)`, which skips the `.Take()` call when `maxFiles` is null, returning all files. Any positive value limits the count.
 - **Sampling mode:** Optional setting that collects sample files by visiting each sub-folder under the Drive folder path and taking the first 2 PDF files from each. Works with both sequential and batch analysis.
 - **Sequential cancellation:** Cancel button triggers `CancellationTokenSource`, aborting the in-flight HTTP request immediately on the client side. Remaining files are skipped. The `finally` block marks any in-progress file entries as stopped so UI spinners clear correctly.
 - **Batch cancellation:** Cancel button cancels the `CancellationTokenSource`, stops the timeout timer, and resets batch state (`CancelBatchProcessing` in `Home.Batch.cs`).

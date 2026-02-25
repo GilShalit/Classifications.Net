@@ -130,8 +130,8 @@
                 <div class="col-md-2">
                     <label class="form-label">Max Files</label>
                     <input type="number" class="form-control" @bind="Settings.MaxFilesToProcess"
-                           min="1" max="100" disabled="@Settings.UseSampling" />
-                    <div class="form-text">Files to process</div>
+                           min="0" max="10000" disabled="@Settings.UseSampling" placeholder="All" />
+                    <div class="form-text">0 = all files</div>
                 </div>
                 <div class="col-md-12">
                     <label class="form-label">Specific File Names (Optional)</label>

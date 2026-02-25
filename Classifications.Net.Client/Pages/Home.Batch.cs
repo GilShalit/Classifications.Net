@@ -554,7 +554,7 @@ public partial class Home
         return await DriveService.ListPdfFilesInFolderAsync(
             folderId,
             AuthService.CurrentToken!.AccessToken,
-            settings.MaxFilesToProcess,
+            settings.MaxFilesToProcess > 0 ? settings.MaxFilesToProcess : null,
             settings.SkipFiles);
     }
 

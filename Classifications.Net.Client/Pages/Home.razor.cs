@@ -304,7 +304,7 @@ public partial class Home : IDisposable
                     files = await DriveService.ListPdfFilesInFolderAsync(
                         folderId,
                         AuthService.CurrentToken!.AccessToken,
-                        settings.MaxFilesToProcess,
+                        settings.MaxFilesToProcess > 0 ? settings.MaxFilesToProcess : null,
                         settings.SkipFiles);
                 }
 
