@@ -170,7 +170,9 @@ public partial class Home
 
                 if (!uploadResponse.Success)
                 {
-                    authError = $"Failed to upload files: {uploadResponse.Error ?? "Unknown error"}";
+                    var chunkFileNames = string.Join(", ", chunk.Select(f => f.Name));
+                    authError = $"Failed to upload files (chunk {i + 1}/{uploadChunks.Count}): {uploadResponse.Error ?? "Unknown error"}. Files in chunk: {chunkFileNames}";
+                    Console.WriteLine(authError);
                     batchState.ErrorMessage = authError;
                     currentFileName = $"Error: {authError}";
                     batchState.CurrentStatusMessage = currentFileName;
