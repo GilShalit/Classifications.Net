@@ -477,7 +477,22 @@ public partial class Home
             }
 
             batchState.CurrentPhase = TrueBatchPhase.Completed;
-            currentFileName = "Batch processing complete";
+
+            // Auto-save results to local folder if configured
+            string saveStatus;
+            if (results.Count > 0)
+            {
+                var saved = await AutoSaveResultsAsync();
+                saveStatus = saved
+                    ? $" — Results saved to {settings.LocalSavePath}"
+                    : " — Results not saved (no local folder selected)";
+            }
+            else
+            {
+                saveStatus = "";
+            }
+
+            currentFileName = $"Batch processing complete{saveStatus}";
             batchState.CurrentStatusMessage = currentFileName;
             StateHasChanged();
         }

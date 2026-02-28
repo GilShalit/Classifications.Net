@@ -161,3 +161,64 @@ window.downloadFile = function (fileName, content, contentType) {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 };
+
+// ==================== File System Access API (local save) ====================
+
+/**
+ * Stored directory handle for auto-saving results
+ */
+let _saveDirectoryHandle = null;
+
+/**
+ * Opens a directory picker and stores the handle for later use.
+ * @returns {string|null} The directory name, or null if cancelled
+ */
+window.pickSaveDirectory = async function () {
+    if (!window.showDirectoryPicker) {
+        throw new Error('Your browser does not support the File System Access API. Please use Chrome or Edge.');
+    }
+    try {
+        _saveDirectoryHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        return _saveDirectoryHandle.name;
+    } catch (e) {
+        if (e.name === 'AbortError') {
+            return null; // user cancelled
+        }
+        throw e;
+    }
+};
+
+/**
+ * Checks whether a local save directory has been selected.
+ * @returns {boolean}
+ */
+window.hasLocalSaveDirectory = function () {
+    return _saveDirectoryHandle !== null;
+};
+
+/**
+ * Saves a file to the previously selected directory.
+ * @param {string} fileName
+ * @param {string} content
+ * @returns {boolean} true if saved successfully
+ */
+window.saveFileToLocalDirectory = async function (fileName, content) {
+    if (!_saveDirectoryHandle) {
+        return false;
+    }
+    try {
+        // Re-verify permission (the handle may have been revoked)
+        const perm = await _saveDirectoryHandle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') {
+            return false;
+        }
+        const fileHandle = await _saveDirectoryHandle.getFileHandle(fileName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+        return true;
+    } catch (e) {
+        console.error('Failed to save file to local directory:', e);
+        return false;
+    }
+};

@@ -1,6 +1,7 @@
 using Classifications.Net.Client.Models;
 using Classifications.Net.Client.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace Classifications.Net.Client.Components;
 
@@ -8,6 +9,7 @@ public partial class ConfigurationCard
 {
     [Inject] private ILocalStorageService LocalStorage { get; set; } = default!;
     [Inject] private IGoogleAuthService AuthService { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     [Parameter, EditorRequired] public AppSettings Settings { get; set; } = default!;
     [Parameter] public bool IsExpanded { get; set; }
@@ -57,5 +59,25 @@ public partial class ConfigurationCard
     {
         IsExpanded = !IsExpanded;
         await IsExpandedChanged.InvokeAsync(IsExpanded);
+    }
+
+    /// <summary>
+    /// Opens a directory picker via the File System Access API and stores the handle in JS.
+    /// </summary>
+    private async Task BrowseLocalFolder()
+    {
+        try
+        {
+            var folderName = await JS.InvokeAsync<string?>("pickSaveDirectory");
+            if (!string.IsNullOrEmpty(folderName))
+            {
+                Settings.LocalSavePath = folderName;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            await OnError.InvokeAsync($"Failed to pick folder: {ex.Message}");
+        }
     }
 }

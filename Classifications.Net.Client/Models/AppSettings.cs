@@ -50,6 +50,12 @@ public class AppSettings
     /// of the Drive folder path, instead of listing files from the folder directly.
     /// </summary>
     public bool UseSampling { get; set; } = false;
+
+    /// <summary>
+    /// Local folder path for auto-saving results (JSON, CSV, errors) after a successful run.
+    /// Display-only — the actual directory handle is stored in JS via the File System Access API.
+    /// </summary>
+    public string LocalSavePath { get; set; } = string.Empty;
 }
 
 /// <summary>

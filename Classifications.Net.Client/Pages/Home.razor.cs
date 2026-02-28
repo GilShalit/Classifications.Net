@@ -127,6 +127,105 @@ public partial class Home : IDisposable
     }
 
     /// <summary>
+    /// Auto-saves JSON, CSV, and error files to the user-selected local directory
+    /// if a local save folder has been configured.
+    /// Returns true if files were saved, false otherwise.
+    /// </summary>
+    private async Task<bool> AutoSaveResultsAsync()
+    {
+        if (results.Count == 0 && errors.Count == 0) return false;
+
+        try
+        {
+            var hasDir = await JS.InvokeAsync<bool>("hasLocalSaveDirectory");
+            if (!hasDir) return false;
+
+            var timestamp = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
+            var nameBase = GenerateExportFileNameBase();
+
+            // Save JSON
+            if (results.Count > 0)
+            {
+                var export = new AnalysisResultsExport
+                {
+                    FolderPath = settings.DriveFolderPath ?? string.Empty,
+                    ProcessedAt = DateTime.UtcNow,
+                    Documents = results,
+                    Errors = errors
+                };
+                var json = JsonSerializer.Serialize(export, new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                });
+                await JS.InvokeAsync<bool>("saveFileToLocalDirectory", $"{nameBase} {timestamp}.json", json);
+            }
+
+            // Save CSV
+            if (results.Count > 0 && currentSchema != null)
+            {
+                var csv = CsvExportService.AddUtf8Bom(CsvExportService.GenerateResultsCsv(currentSchema, results));
+                await JS.InvokeAsync<bool>("saveFileToLocalDirectory", $"{nameBase} {timestamp}.csv", csv);
+            }
+
+            // Save errors CSV
+            if (errors.Count > 0)
+            {
+                var errorsCsv = CsvExportService.AddUtf8Bom(CsvExportService.GenerateErrorsCsv(errors));
+                await JS.InvokeAsync<bool>("saveFileToLocalDirectory", $"{nameBase} {timestamp}.errors.csv", errorsCsv);
+            }
+
+            Console.WriteLine($"[AutoSave] Saved results to local folder: {settings.LocalSavePath}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AutoSave] Warning: Failed to auto-save results: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Generates the base file name for exports (without timestamp or extension).
+    /// Mirrors the naming logic in ResultsDisplayComponent.GenerateExportFileNameAsync.
+    /// </summary>
+    private string GenerateExportFileNameBase()
+    {
+        try
+        {
+            if (settings.UseSampling)
+            {
+                var samplingPrefix = "Sampling";
+                if (!string.IsNullOrEmpty(settings.RootFolderPath))
+                {
+                    var rootName = settings.RootFolderPath.TrimEnd('/');
+                    var lastSlash = rootName.LastIndexOf('/');
+                    if (lastSlash >= 0) rootName = rootName[(lastSlash + 1)..];
+                    if (!string.IsNullOrEmpty(rootName)) samplingPrefix = $"{rootName} - Sampling";
+                }
+                return samplingPrefix;
+            }
+
+            if (string.IsNullOrEmpty(settings.DriveFolderPath))
+                return "export";
+
+            var pathForName = settings.DriveFolderPath;
+            if (pathForName.StartsWith("My Drive/", StringComparison.OrdinalIgnoreCase))
+                pathForName = pathForName["My Drive/".Length..];
+            else if (pathForName.StartsWith("Shared with me/", StringComparison.OrdinalIgnoreCase))
+                pathForName = pathForName["Shared with me/".Length..];
+
+            return !string.IsNullOrEmpty(pathForName)
+                ? pathForName.Replace("/", " - ")
+                : "export";
+        }
+        catch
+        {
+            return "export";
+        }
+    }
+
+    /// <summary>
     /// Filters files by size limit, adding errors for oversized files.
     /// </summary>
     private List<DriveFile> FilterFilesBySize(List<DriveFile> files)
@@ -422,10 +521,26 @@ public partial class Home : IDisposable
                 }
             }
 
+            // Auto-save results to local folder if configured and run produced results
+            string? saveMessage = null;
+            if (string.IsNullOrEmpty(authError) && results.Count > 0)
+            {
+                var saved = await AutoSaveResultsAsync();
+                saveMessage = saved
+                    ? $"Results saved to {settings.LocalSavePath}"
+                    : "Results not saved (no local folder selected)";
+            }
+
             _sequentialCts?.Dispose();
             _sequentialCts = null;
             FinalizeAnalysisRun();
             currentFileStartTime = null;
+
+            if (saveMessage != null)
+            {
+                currentFileName = saveMessage;
+            }
+
             StateHasChanged();
         }
     }

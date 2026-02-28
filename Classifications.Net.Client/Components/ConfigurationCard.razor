@@ -72,14 +72,14 @@
                 </div>
                 @if (Settings.UseBatchProcessing)
                 {
-                    <div class="col-md-4">
+                    <div class="col-md-2">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" @bind="Settings.UseContextCaching" id="useCache">
                             <label class="form-check-label" for="useCache">
                                 Use Context Caching
                             </label>
                         </div>
-                        <div class="form-text ms-4">Reduces token costs</div>
+                        <div class="form-text ms-2">Reduces token costs</div>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Upload Chunk Size</label>
@@ -115,12 +115,26 @@
                         }
                     </div>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label">Root Folder Path</label>
                     <input type="text" class="form-control" @bind="Settings.RootFolderPath"
                            placeholder="My Drive/RootFolder" />
                     <div class="form-text">Used for export filenames (path from root to analysis folder)</div>
                 </div>
+                <div class="col-md-3">
+                    <label class="form-label">Local Save Folder</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" value="@Settings.LocalSavePath"
+                               placeholder="Click Browse to pick folder" readonly />
+                        <button class="btn btn-outline-secondary" type="button" @onclick="BrowseLocalFolder">Browse</button>
+                    </div>
+                    <div class="form-text">Auto-save results after each run</div>
+                </div>
+            </div>
+            <div class="col-12">
+                <hr class="my-2 border-2" />
+            </div>
+            <div class="row g-3">
                 <div class="col-md-2">
                     <label class="form-label">Skip Files</label>
                     <input type="number" class="form-control" @bind="Settings.SkipFiles"
@@ -133,7 +147,7 @@
                            min="0" max="10000" disabled="@Settings.UseSampling" placeholder="All" />
                     <div class="form-text">0 = all files</div>
                 </div>
-                <div class="col-md-12">
+                <div class="col-md-6">
                     <label class="form-label">Specific File Names (Optional)</label>
                     <textarea class="form-control" @bind="Settings.SpecificFileNames"
                               rows="3" placeholder="Enter file names, one per line or comma-separated"></textarea>
@@ -143,7 +157,9 @@
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>
-            <div class="mt-3">
+        </div>
+        <div class="row g-3">
+            <div class="mt-3 g-3">
                 <button class="btn btn-outline-secondary" @onclick="SaveSettings">
                     Save Settings
                 </button>
