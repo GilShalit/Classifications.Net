@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Text.Json;
+using System.Text.Encodings.Web;
 
 namespace Classifications.Net.Client.Components;
 
@@ -84,7 +85,9 @@ public partial class ResultsDisplayComponent
         return JsonSerializer.Serialize(export, new JsonSerializerOptions
         {
             WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            Converters = { new Classifications.Net.Shared.Models.UnescapedJsonElementConverter() }
         });
     }
 
