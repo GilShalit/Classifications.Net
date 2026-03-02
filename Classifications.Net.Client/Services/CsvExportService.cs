@@ -34,8 +34,14 @@ public class CsvExportService : ICsvExportService
 
         var sb = new StringBuilder();
 
+        // Check if any result has the synthetic coms_title field from post-processing
+        var hasComsTitle = resultsList.Any(r =>
+            r.Analysis?.Fields != null && r.Analysis.Fields.ContainsKey("coms_title"));
+
         // Build header from schema fields
         var headers = new List<string> { "FileName", "FileUrl" };
+        if (hasComsTitle)
+            headers.Add("ComsTitle");
         foreach (var field in schema.Fields)
         {
             headers.Add(field.DisplayName);
@@ -55,6 +61,15 @@ public class CsvExportService : ICsvExportService
                 EscapeCsvField(result.FileName),
                 EscapeCsvField(GetFileUrl(result.FileId))
             };
+
+            if (hasComsTitle)
+            {
+                var comsTitleValue = result.Analysis.Fields.TryGetValue("coms_title", out var ct)
+                    && ct.ValueKind == JsonValueKind.String
+                    ? ct.GetString() ?? string.Empty
+                    : string.Empty;
+                row.Add(EscapeCsvField(comsTitleValue));
+            }
 
             foreach (var field in schema.Fields)
             {
