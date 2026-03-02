@@ -376,10 +376,10 @@ public class PostProcessingService : IPostProcessingService
             itemClassElement.GetString() != "Communication Document")
             return;
 
-        var docType = GetStringArrayJoined(analysis, "documentType") ?? "";
-        var contributors = GetPersonArrayJoined(analysis, "contributors");
-        var recipient = GetPersonJoined(analysis, "recipient");
-        var date = GetStringArrayJoined(analysis, "date");
+        var docType = GetFirstString(analysis, "documentType") ?? "";
+        var contributors = GetFirstPersonName(analysis, "contributors");
+        var recipient = GetPersonName(analysis, "recipient");
+        var date = GetFirstString(analysis, "date");
 
         var result = docType;
 
@@ -401,10 +401,9 @@ public class PostProcessingService : IPostProcessingService
     }
 
     /// <summary>
-    /// Joins a string array field into a single comma-separated string.
-    /// Also handles a plain string value.
+    /// Gets the first string from a string array field, or the value itself if it's a plain string.
     /// </summary>
-    private static string? GetStringArrayJoined(DynamicAnalysis analysis, string fieldName)
+    private static string? GetFirstString(DynamicAnalysis analysis, string fieldName)
     {
         if (!analysis.Fields.TryGetValue(fieldName, out var element))
             return null;
@@ -415,21 +414,20 @@ public class PostProcessingService : IPostProcessingService
         if (element.ValueKind != JsonValueKind.Array)
             return null;
 
-        var values = new List<string>();
         foreach (var item in element.EnumerateArray())
         {
             var val = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
             if (!string.IsNullOrWhiteSpace(val))
-                values.Add(val!);
+                return val;
         }
 
-        return values.Count > 0 ? string.Join(", ", values) : null;
+        return null;
     }
 
     /// <summary>
     /// Formats a single person object (with last/given child fields) as "Given Last".
     /// </summary>
-    private static string? GetPersonJoined(DynamicAnalysis analysis, string fieldName)
+    private static string? GetPersonName(DynamicAnalysis analysis, string fieldName)
     {
         if (!analysis.Fields.TryGetValue(fieldName, out var element))
             return null;
@@ -441,9 +439,9 @@ public class PostProcessingService : IPostProcessingService
     }
 
     /// <summary>
-    /// Formats an objectArray of persons (each with last/given) as comma-separated names.
+    /// Gets the first person from an objectArray and formats as "Given Last".
     /// </summary>
-    private static string? GetPersonArrayJoined(DynamicAnalysis analysis, string fieldName)
+    private static string? GetFirstPersonName(DynamicAnalysis analysis, string fieldName)
     {
         if (!analysis.Fields.TryGetValue(fieldName, out var element))
             return null;
@@ -451,18 +449,17 @@ public class PostProcessingService : IPostProcessingService
         if (element.ValueKind != JsonValueKind.Array)
             return null;
 
-        var names = new List<string>();
         foreach (var item in element.EnumerateArray())
         {
             if (item.ValueKind == JsonValueKind.Object)
             {
                 var name = FormatPersonName(item);
                 if (!string.IsNullOrWhiteSpace(name))
-                    names.Add(name!);
+                    return name;
             }
         }
 
-        return names.Count > 0 ? string.Join(", ", names) : null;
+        return null;
     }
 
     /// <summary>
