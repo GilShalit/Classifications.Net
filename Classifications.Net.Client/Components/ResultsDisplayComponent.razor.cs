@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Text.Json;
-using System.Text.Encodings.Web;
 
 namespace Classifications.Net.Client.Components;
 
@@ -82,13 +81,7 @@ public partial class ResultsDisplayComponent
             Errors = Errors
         };
 
-        return JsonSerializer.Serialize(export, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            Converters = { new Classifications.Net.Shared.Models.UnescapedJsonElementConverter() }
-        });
+        return JsonSerializer.Serialize(export, JsonExportOptions.Default);
     }
 
     private string GenerateCsv()

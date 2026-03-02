@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Text.Json;
-using System.Text.Encodings.Web;
 using SharedModels = Classifications.Net.Shared.Models;
 
 namespace Classifications.Net.Client.Pages;
@@ -154,13 +153,7 @@ public partial class Home : IDisposable
                     Documents = results,
                     Errors = errors
                 };
-                var json = JsonSerializer.Serialize(export, new JsonSerializerOptions
-                {
-                    WriteIndented = true,
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-                    Converters = { new Classifications.Net.Shared.Models.UnescapedJsonElementConverter() }
-                });
+                var json = JsonSerializer.Serialize(export, JsonExportOptions.Default);
                 await JS.InvokeAsync<bool>("saveFileToLocalDirectory", $"{nameBase} {timestamp}.json", json);
             }
 

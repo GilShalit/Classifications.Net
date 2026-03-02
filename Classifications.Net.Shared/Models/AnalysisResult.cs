@@ -1,7 +1,24 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Classifications.Net.Shared.Models;
+
+/// <summary>
+/// Shared JSON serialization options for exporting analysis results.
+/// Uses UnsafeRelaxedJsonEscaping + UnescapedJsonElementConverter so
+/// non-ASCII characters (Polish, Hebrew, etc.) appear as-is in JSON.
+/// </summary>
+public static class JsonExportOptions
+{
+    public static JsonSerializerOptions Default { get; } = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new UnescapedJsonElementConverter() }
+    };
+}
 
 /// <summary>
 /// Converter that re-writes JsonElement values through the Utf8JsonWriter
