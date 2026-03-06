@@ -232,6 +232,7 @@ public partial class Home
             batchState.LineMapping = jsonlResponse.LineMapping?.Select(e => new LineMappingEntry
             {
                 LineIndex = e.LineIndex,
+                Key = e.Key,
                 FileId = e.FileId,
                 FileName = e.FileName,
                 GeminiFileUri = e.GeminiFileUri
@@ -419,6 +420,7 @@ public partial class Home
                 batchState.LineMapping?.Select(e => new SharedModels.LineMappingEntry
                 {
                     LineIndex = e.LineIndex,
+                    Key = e.Key,
                     FileId = e.FileId,
                     FileName = e.FileName,
                     GeminiFileUri = e.GeminiFileUri
