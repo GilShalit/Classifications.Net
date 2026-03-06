@@ -18,6 +18,16 @@ public partial class ConfigurationCard
     [Parameter] public EventCallback OnSettingsChanged { get; set; }
 
     private bool settingsSaved = false;
+    private bool hasSavePermission = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            hasSavePermission = await JS.InvokeAsync<bool>("checkSaveDirectoryPermission");
+            StateHasChanged();
+        }
+    }
 
     /// <summary>
     /// Handles changes to the Batch Processing checkbox
@@ -72,8 +82,9 @@ public partial class ConfigurationCard
             if (!string.IsNullOrEmpty(folderName))
             {
                 Settings.LocalSavePath = folderName;
-                StateHasChanged();
             }
+            hasSavePermission = await JS.InvokeAsync<bool>("checkSaveDirectoryPermission");
+            StateHasChanged();
         }
         catch (Exception ex)
         {

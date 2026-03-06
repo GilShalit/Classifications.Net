@@ -126,7 +126,7 @@
                     <div class="input-group">
                         <input type="text" class="form-control" value="@Settings.LocalSavePath"
                                placeholder="Click Browse to pick folder" readonly />
-                        <button class="btn btn-outline-secondary" type="button" @onclick="BrowseLocalFolder">Browse</button>
+                        <button class="btn @(hasSavePermission ? "btn-outline-success" : "btn-outline-danger")" type="button" @onclick="BrowseLocalFolder">Browse</button>
                     </div>
                     <div class="form-text">Auto-save results after each run</div>
                 </div>

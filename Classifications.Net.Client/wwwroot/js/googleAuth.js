@@ -197,6 +197,23 @@ window.hasLocalSaveDirectory = function () {
 };
 
 /**
+ * Checks whether we have a valid directory handle with write permission.
+ * Uses queryPermission (no prompt) to verify the handle is still usable.
+ * @returns {boolean} true if we have a handle with granted readwrite permission
+ */
+window.checkSaveDirectoryPermission = async function () {
+    if (!_saveDirectoryHandle) {
+        return false;
+    }
+    try {
+        const perm = await _saveDirectoryHandle.queryPermission({ mode: 'readwrite' });
+        return perm === 'granted';
+    } catch {
+        return false;
+    }
+};
+
+/**
  * Saves a file to the previously selected directory.
  * @param {string} fileName
  * @param {string} content
