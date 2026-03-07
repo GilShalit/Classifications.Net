@@ -1,4 +1,10 @@
 {
+    "files.watcherExclude": {
+        "**/bin/**": true,
+        "**/obj/**": true,
+        "**/publish/**": true,
+        "**/api_publish/**": true
+    },
     "azureFunctions.deploySubpath": "Classifications.Net.Api/bin/Release/net10.0/publish",
     "azureFunctions.projectLanguage": "C#",
     "azureFunctions.projectRuntime": "~4",
