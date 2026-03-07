@@ -10,6 +10,10 @@
         "/^dotnet build \\./Classifications\\.Net\\.Client/Classifications\\.Net\\.Client\\.csproj /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary;ForceNoAlign 2>&1 \\| Select-Object -Last 30$/": {
             "approve": true,
             "matchCommandLine": true
+        },
+        "/^dotnet build \\./Classifications\\.Net\\.Client/Classifications\\.Net\\.Client\\.csproj /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary;ForceNoAlign 2>&1 \\| Select-Object -Last 20$/": {
+            "approve": true,
+            "matchCommandLine": true
         }
     }
 }

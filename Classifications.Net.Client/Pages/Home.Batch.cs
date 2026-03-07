@@ -71,17 +71,6 @@ public partial class Home
             StateHasChanged();
             await Task.Delay(50);
 
-            // Cancel any in-flight batches from prior sessions before starting
-            currentFileName = "Cancelling previous batch jobs...";
-            batchState.CurrentStatusMessage = currentFileName;
-            StateHasChanged();
-
-            var cancelResult = await AzureBatchService.CancelAllBatchesAsync(
-                settings.GeminiApiKey, settings.AzureFunctionBaseUrl);
-            Console.WriteLine(cancelResult.Success
-                ? $"[Batch] Cancelled {cancelResult.CancelledCount} prior batch(es)"
-                : $"[Batch] Cancel-all warning (continuing): {cancelResult.Error}");
-
             // Phase 1: Create context cache (optional)
             if (settings.UseContextCaching)
             {
@@ -659,6 +648,45 @@ public partial class Home
         FinalizeAnalysisRun();
         authError = "Batch processing cancelled";
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Manually cancel all active Gemini batch jobs for the current API key.
+    /// Use this to clean up stale/accumulated batches.
+    /// </summary>
+    private bool isCancellingAllBatches;
+
+    private async Task CancelAllGeminiBatches()
+    {
+        if (string.IsNullOrEmpty(settings.GeminiApiKey) || string.IsNullOrEmpty(settings.AzureFunctionBaseUrl))
+        {
+            authError = "Gemini API key and Azure Function URL are required to cancel batches.";
+            StateHasChanged();
+            return;
+        }
+
+        isCancellingAllBatches = true;
+        authError = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var result = await AzureBatchService.CancelAllBatchesAsync(
+                settings.GeminiApiKey, settings.AzureFunctionBaseUrl);
+
+            authError = result.Success
+                ? $"Cancelled {result.CancelledCount} batch job(s)."
+                : $"Cancel all batches failed: {result.Error}";
+        }
+        catch (Exception ex)
+        {
+            authError = $"Cancel all batches error: {ex.Message}";
+        }
+        finally
+        {
+            isCancellingAllBatches = false;
+            StateHasChanged();
+        }
     }
 
     private void DisposeBatch()

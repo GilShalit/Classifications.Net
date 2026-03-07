@@ -76,6 +76,17 @@
                             Cancel
                         </button>
                     }
+                    @if (settings.UseBatchProcessing && !isProcessing)
+                    {
+                        <button class="btn btn-outline-warning btn-sm" @onclick="CancelAllGeminiBatches" disabled="@isCancellingAllBatches"
+                                title="Cancel all active Gemini batch jobs for this API key">
+                            @if (isCancellingAllBatches)
+                            {
+                                <div class="spinner me-1" style="width:14px;height:14px;"></div>
+                            }
+                            Cancel All Batches
+                        </button>
+                    }
                     @if (isProcessing && !settings.UseBatchProcessing)
                     {
                         <button class="btn btn-outline-danger btn-sm" @onclick="CancelSequentialRun">
