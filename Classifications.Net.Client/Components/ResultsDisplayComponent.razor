@@ -8,6 +8,12 @@
         <div class="card-header d-flex justify-content-between align-items-center">
             <span>Analysis Results (@Results.Count documents)</span>
             <div class="d-flex gap-2 align-items-center">
+                @if (MissingFileCount > 0 && !IsProcessing)
+                {
+                    <button class="btn btn-outline-danger btn-sm" @onclick="HandleRetryMissingClick">
+                        Retry Missing (@MissingFileCount)
+                    </button>
+                }
                 <label class="btn btn-outline-light btn-sm mb-0" style="cursor: pointer;">
                     Import Results
                     <InputFile OnChange="ImportResults" accept=".json" style="display: none;" />

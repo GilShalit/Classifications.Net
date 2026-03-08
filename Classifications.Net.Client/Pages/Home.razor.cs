@@ -88,6 +88,7 @@ public partial class Home : IDisposable
         fileProgressList.Clear();
         processedCount = 0;
         totalFiles = 0;
+        missingBatchFiles = null;
         currentFileName = statusMessage;
     }
 

@@ -16,6 +16,8 @@ public partial class Home
     private Dictionary<string, DriveFile>? currentBatchFileMap;
     private BatchTimeoutHandler? batchTimeoutHandler;
     private CancellationTokenSource? batchCancellationTokenSource;
+    private List<DriveFile>? missingBatchFiles;
+    private List<DriveFile>? pendingRetryFiles;
 
     /// <summary>
     /// Start batch processing mode using Azure Functions API
@@ -467,6 +469,13 @@ public partial class Home
                 Console.WriteLine($"[BatchResults] Warning: No results or errors returned. Response message: {resultsResponse.Message}");
             }
 
+            // Detect files that were sent but not returned in results
+            missingBatchFiles = DetectMissingBatchFiles();
+            if (missingBatchFiles.Count > 0)
+            {
+                Console.WriteLine($"[BatchResults] {missingBatchFiles.Count} file(s) sent but not returned in batch results");
+            }
+
             batchState.CurrentPhase = TrueBatchPhase.Completed;
 
             // Auto-save results to local folder if configured
@@ -501,7 +510,13 @@ public partial class Home
     {
         List<DriveFile> files;
 
-        if (isRetry)
+        if (isRetry && pendingRetryFiles != null)
+        {
+            files = pendingRetryFiles;
+            pendingRetryFiles = null;
+            ResetForRetry("Retrying missing files (batch mode)...");
+        }
+        else if (isRetry)
         {
             files = GetRetryableFiles();
             ResetForRetry("Retrying failed files (batch mode)...");
@@ -604,6 +619,7 @@ public partial class Home
     {
         batchState = null;
         currentBatchFileMap = null;
+        pendingRetryFiles = null;
     }
 
     private void StartBatchTimeoutTimer()
@@ -638,6 +654,36 @@ public partial class Home
             batchTimeoutHandler.Dispose();
             batchTimeoutHandler = null;
         }
+    }
+
+    /// <summary>
+    /// Retries batch analysis for files that were sent but not returned in results.
+    /// </summary>
+    private async Task RetryMissingBatchFiles()
+    {
+        if (missingBatchFiles == null || missingBatchFiles.Count == 0) return;
+
+        pendingRetryFiles = missingBatchFiles.ToList();
+        missingBatchFiles = null;
+        await StartBatchAnalysis(isRetry: true);
+    }
+
+    /// <summary>
+    /// Detects files that were sent in the batch but received no result (neither success nor error).
+    /// </summary>
+    private List<DriveFile> DetectMissingBatchFiles()
+    {
+        if (currentBatchFileMap == null || currentBatchFileMap.Count == 0)
+            return [];
+
+        var analyzedFileIds = new HashSet<string>(
+            results.Select(r => r.FileId)
+                .Concat(errors.Select(e => e.FileId)));
+
+        return currentBatchFileMap
+            .Where(kvp => !analyzedFileIds.Contains(kvp.Key))
+            .Select(kvp => kvp.Value)
+            .ToList();
     }
 
     private async Task CancelBatchProcessing()

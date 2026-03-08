@@ -110,6 +110,7 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 - **Sampling mode:** Optional setting that collects sample files by visiting each sub-folder under the Drive folder path and taking the first 2 PDF files from each. Works with both sequential and batch analysis.
 - **Sequential cancellation:** Cancel button triggers `CancellationTokenSource`, aborting the in-flight HTTP request immediately on the client side. Remaining files are skipped. The `finally` block marks any in-progress file entries as stopped so UI spinners clear correctly.
 - **Batch cancellation:** Cancel button cancels the `CancellationTokenSource`, stops the timeout timer, and resets batch state (`CancelBatchProcessing` in `Home.Batch.cs`).
+- **Missing batch files detection:** After batch completion, `DetectMissingBatchFiles()` compares the files sent (`currentBatchFileMap`) against files returned (union of `results` and `errors` by file ID). Any files present in the sent map but absent from results are stored in `missingBatchFiles`. A "Retry Missing (N)" button appears in the `ResultsDisplayComponent` header (left of Import Results) allowing users to re-run batch analysis for just those files. Uses `pendingRetryFiles` to pass the file list into the existing `StartBatchAnalysis(isRetry: true)` flow, which preserves prior results and appends new ones.
 
 ## Testing
 

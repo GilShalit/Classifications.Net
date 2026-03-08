@@ -148,5 +148,8 @@
                              DriveFolderPath="@settings.DriveFolderPath"
                              RootFolderPath="@settings.RootFolderPath"
                              UseSampling="@settings.UseSampling"
+                             MissingFileCount="@(missingBatchFiles?.Count ?? 0)"
+                             IsProcessing="isProcessing"
+                             OnRetryMissing="RetryMissingBatchFiles"
                              OnImportCompleted="HandleImportCompleted" />
 </div>

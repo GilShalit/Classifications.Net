@@ -33,6 +33,15 @@ public partial class ResultsDisplayComponent
     [Parameter]
     public bool UseSampling { get; set; }
 
+    [Parameter]
+    public int MissingFileCount { get; set; }
+
+    [Parameter]
+    public bool IsProcessing { get; set; }
+
+    [Parameter]
+    public EventCallback OnRetryMissing { get; set; }
+
     // Event callback for import completion - parent needs to update its statistics
     [Parameter]
     public EventCallback<ImportResultsEventArgs> OnImportCompleted { get; set; }
@@ -42,6 +51,11 @@ public partial class ResultsDisplayComponent
     private ViewModeEnum ViewMode { get; set; } = ViewModeEnum.Formatted;
     private string? importResultsMessage;
     private bool importResultsMessageIsError = false;
+
+    private async Task HandleRetryMissingClick()
+    {
+        await OnRetryMissing.InvokeAsync();
+    }
 
     public enum ViewModeEnum
     {
