@@ -673,17 +673,7 @@ public partial class Home
     /// </summary>
     private List<DriveFile> DetectMissingBatchFiles()
     {
-        if (currentBatchFileMap == null || currentBatchFileMap.Count == 0)
-            return [];
-
-        var analyzedFileIds = new HashSet<string>(
-            results.Select(r => r.FileId)
-                .Concat(errors.Select(e => e.FileId)));
-
-        return currentBatchFileMap
-            .Where(kvp => !analyzedFileIds.Contains(kvp.Key))
-            .Select(kvp => kvp.Value)
-            .ToList();
+        return MissingBatchFilesDetector.Detect(currentBatchFileMap, results, errors);
     }
 
     private async Task CancelBatchProcessing()

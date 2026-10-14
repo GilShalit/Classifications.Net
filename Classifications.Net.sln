@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Classifications.Net.Shared"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Classifications.Net.Api", "Classifications.Net.Api\Classifications.Net.Api.csproj", "{B1D8F2FA-2613-4D40-9343-DF650CC52A8A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Classifications.Net.Tests", "Classifications.Net.Tests\Classifications.Net.Tests.csproj", "{37652672-E4FA-45A1-99AF-1A1C991C6FDD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{B1D8F2FA-2613-4D40-9343-DF650CC52A8A}.Release|x64.Build.0 = Release|Any CPU
 		{B1D8F2FA-2613-4D40-9343-DF650CC52A8A}.Release|x86.ActiveCfg = Release|Any CPU
 		{B1D8F2FA-2613-4D40-9343-DF650CC52A8A}.Release|x86.Build.0 = Release|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Debug|x64.Build.0 = Debug|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Debug|x86.Build.0 = Debug|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Release|x64.ActiveCfg = Release|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Release|x64.Build.0 = Release|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Release|x86.ActiveCfg = Release|Any CPU
+		{37652672-E4FA-45A1-99AF-1A1C991C6FDD}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
