@@ -7,7 +7,6 @@
 {
   "name": "Prompt Schema for DMA",
   "systemInstruction": "Analyze the provided PDF document. CRITICAL FIRST STEP: Count the total pages in this document. If the document has EXACTLY ONE page, STOP immediately and return ONLY this JSON: {\"class\":\"Archive Page\"}. If the document has MORE than one page, MAKE SURE to ignore the first page completely and extract the following information from the remaining pages.",
-  "skipSinglePageAnalysis": true,
   "fields": {
     "titleHe": {
       "displayName": "Title (Hebrew)",

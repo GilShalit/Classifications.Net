@@ -65,6 +65,7 @@ public class SchemaStorageService : ISchemaStorageService
             ["systemInstruction"] = schema.SystemInstruction,
             ["fields"] = ConvertFieldsToDictionary(schema.Fields),
             ["rules"] = schema.Rules,
+            ["enablePostProcessing"] = schema.EnablePostProcessing,
             ["createdAt"] = schema.CreatedAt,
             ["modifiedAt"] = schema.ModifiedAt
         };
@@ -105,6 +106,8 @@ public class SchemaStorageService : ISchemaStorageService
                 Rules = root.TryGetProperty("rules", out var rulesElement) 
                     ? rulesElement.EnumerateArray().Select(r => r.GetString() ?? "").ToList() 
                     : new List<string>(),
+                EnablePostProcessing = root.TryGetProperty("enablePostProcessing", out var epp)
+                    && epp.ValueKind == JsonValueKind.True,
                 CreatedAt = root.TryGetProperty("createdAt", out var createdAt) 
                     ? createdAt.GetDateTime() 
                     : DateTime.UtcNow,

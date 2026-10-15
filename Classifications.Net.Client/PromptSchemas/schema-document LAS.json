@@ -7,7 +7,6 @@
 {
   "name": "Prompt Schema for LAS",
   "systemInstruction": "Analyze the provided PDF document. Extract the following structured metadata from the document.",
-  "skipSinglePageAnalysis": false,
   "fields": {
     "title": {
       "displayName": "Title",
