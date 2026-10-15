@@ -212,7 +212,13 @@ public class DocumentResult
 {
     public string FileId { get; set; } = string.Empty;
     public string FileName { get; set; } = string.Empty;
-    
+
+    /// <summary>
+    /// Sub-folder path relative to the analyzed folder; empty for files directly in it
+    /// </summary>
+    [JsonPropertyName("subFolder")]
+    public string SubFolder { get; set; } = string.Empty;
+
     [JsonPropertyName("fileUrl")]
     public string FileUrl => $"https://drive.google.com/file/d/{FileId}/view";
     

@@ -38,8 +38,14 @@ public class CsvExportService : ICsvExportService
         var hasComsTitle = resultsList.Any(r =>
             r.Analysis?.Fields != null && r.Analysis.Fields.ContainsKey("coms_title"));
 
+        // Include SubFolder only when some file came from a sub-folder of the analyzed folder
+        var hasSubFolder = resultsList.Any(r => !string.IsNullOrEmpty(r.SubFolder));
+
         // Build header from schema fields
-        var headers = new List<string> { "FileName", "FileUrl" };
+        var headers = new List<string> { "FileName" };
+        if (hasSubFolder)
+            headers.Add("SubFolder");
+        headers.Add("FileUrl");
         if (hasComsTitle)
             headers.Add("ComsTitle");
         foreach (var field in schema.Fields)
@@ -56,11 +62,10 @@ public class CsvExportService : ICsvExportService
         {
             if (result.Analysis == null) continue;
 
-            var row = new List<string>
-            {
-                EscapeCsvField(result.FileName),
-                EscapeCsvField(GetFileUrl(result.FileId))
-            };
+            var row = new List<string> { EscapeCsvField(result.FileName) };
+            if (hasSubFolder)
+                row.Add(EscapeCsvField(result.SubFolder));
+            row.Add(EscapeCsvField(GetFileUrl(result.FileId)));
 
             if (hasComsTitle)
             {

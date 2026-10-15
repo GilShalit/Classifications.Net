@@ -24,7 +24,13 @@ public class DriveFile
     
     [JsonPropertyName("modifiedTime")]
     public DateTime? ModifiedTime { get; set; }
-    
+
+    /// <summary>
+    /// Sub-folder path relative to the analyzed folder (e.g., "B002_F010"); empty for files directly in it
+    /// </summary>
+    [JsonPropertyName("folderPath")]
+    public string FolderPath { get; set; } = string.Empty;
+
     /// <summary>
     /// Gets the file size formatted for display
     /// </summary>

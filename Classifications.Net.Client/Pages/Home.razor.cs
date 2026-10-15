@@ -308,6 +308,22 @@ public partial class Home : IDisposable
     /// Resolves a Google Drive folder path to a folder ID.
     /// Returns null and sets authError if resolution fails.
     /// </summary>
+    /// <summary>
+    /// Returns the analysis folder path. A path not starting with "My Drive" or "Shared with me"
+    /// is treated as relative to <see cref="AppSettings.RootFolderPath"/>.
+    /// </summary>
+    private string GetAnalysisFolderPath()
+    {
+        var path = settings.DriveFolderPath?.Trim() ?? string.Empty;
+        if (path.StartsWith("My Drive", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("Shared with me", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(settings.RootFolderPath))
+        {
+            return path;
+        }
+        return $"{settings.RootFolderPath.Trim().TrimEnd('/')}/{path.TrimStart('/')}";
+    }
+
     private async Task<string?> ResolveDriveFolderIdAsync(string folderPath, string fieldName)
     {
         try
@@ -367,7 +383,7 @@ public partial class Home : IDisposable
                 currentFileName = "Resolving folder path...";
                 StateHasChanged();
 
-                var folderPath = settings.UseSampling ? settings.RootFolderPath : settings.DriveFolderPath;
+                var folderPath = settings.UseSampling ? settings.RootFolderPath : GetAnalysisFolderPath();
                 var folderId = await ResolveDriveFolderIdAsync(folderPath, "Drive folder path");
                 if (folderId == null)
                 {
@@ -479,6 +495,7 @@ public partial class Home : IDisposable
                     }
 
                     result.AnalysisDurationSeconds = (int)Math.Round(duration.TotalSeconds);
+                    result.SubFolder = file.FolderPath;
 
                     if (currentSchema?.EnablePostProcessing == true && result.Analysis != null)
                     {

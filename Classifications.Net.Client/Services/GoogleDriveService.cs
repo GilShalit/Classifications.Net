@@ -317,15 +317,35 @@ public class GoogleDriveService : IGoogleDriveService
     public async Task<List<DriveFile>> ListPdfFilesInFolderAsync(string folderId, string accessToken, int? maxFiles = null, int skipFiles = 0)
     {
         var allFiles = new List<DriveFile>();
-        string? pageToken = null;
-        
+
         // Calculate total files needed (skip + max) to know when to stop fetching
         var totalNeeded = skipFiles + (maxFiles ?? int.MaxValue);
-        
+
+        await CollectPdfFilesRecursiveAsync(folderId, string.Empty, accessToken, allFiles, totalNeeded);
+
+        // Apply skip and take
+        var filesToReturn = allFiles.Skip(skipFiles);
+        if (maxFiles.HasValue)
+        {
+            filesToReturn = filesToReturn.Take(maxFiles.Value);
+        }
+
+        return filesToReturn.ToList();
+    }
+
+    /// <summary>
+    /// Adds the PDFs in a folder (by name), then descends into its sub-folders (by name),
+    /// stopping once <paramref name="totalNeeded"/> files have been collected.
+    /// Each file's <see cref="DriveFile.FolderPath"/> is set to <paramref name="relativePath"/>.
+    /// </summary>
+    private async Task CollectPdfFilesRecursiveAsync(string folderId, string relativePath, string accessToken, List<DriveFile> allFiles, int totalNeeded)
+    {
+        string? pageToken = null;
+
         // Query for PDF files in the specified folder
         var query = $"'{folderId}' in parents and mimeType='application/pdf' and trashed=false";
         var fields = "files(id,name,mimeType,size,createdTime,modifiedTime),nextPageToken";
-        
+
         do
         {
             var url = $"{DriveApiBaseUrl}/files?q={Uri.EscapeDataString(query)}&fields={Uri.EscapeDataString(fields)}&orderBy=name&pageSize=100";
@@ -354,27 +374,32 @@ public class GoogleDriveService : IGoogleDriveService
 
             if (result?.Files != null)
             {
+                foreach (var file in result.Files)
+                {
+                    file.FolderPath = relativePath;
+                }
                 allFiles.AddRange(result.Files);
-                
+
                 // Check if we've fetched enough files (skip + max)
                 if (allFiles.Count >= totalNeeded)
                 {
-                    break;
+                    return;
                 }
             }
 
             pageToken = result?.NextPageToken;
-            
+
         } while (!string.IsNullOrEmpty(pageToken));
 
-        // Apply skip and take
-        var filesToReturn = allFiles.Skip(skipFiles);
-        if (maxFiles.HasValue)
+        foreach (var subFolder in await ListSubFoldersAsync(folderId, accessToken))
         {
-            filesToReturn = filesToReturn.Take(maxFiles.Value);
+            var subPath = string.IsNullOrEmpty(relativePath) ? subFolder.Name : $"{relativePath}/{subFolder.Name}";
+            await CollectPdfFilesRecursiveAsync(subFolder.Id, subPath, accessToken, allFiles, totalNeeded);
+            if (allFiles.Count >= totalNeeded)
+            {
+                return;
+            }
         }
-        
-        return filesToReturn.ToList();
     }
 
     /// <inheritdoc />
@@ -433,6 +458,10 @@ public class GoogleDriveService : IGoogleDriveService
         foreach (var folder in subFolders)
         {
             var files = await ListPdfFilesInFolderAsync(folder.Id, accessToken, maxFiles: filesPerFolder, skipFiles: 0);
+            foreach (var file in files)
+            {
+                file.FolderPath = string.IsNullOrEmpty(file.FolderPath) ? folder.Name : $"{folder.Name}/{file.FolderPath}";
+            }
             sampledFiles.AddRange(files);
         }
 

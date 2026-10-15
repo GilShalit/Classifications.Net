@@ -437,6 +437,14 @@ public partial class Home
 
                 var (documentResults, documentErrors) = AzureBatchService.ParseBatchResults(resultsResponse, sharedFileMap);
 
+                foreach (var docResult in documentResults)
+                {
+                    if (currentBatchFileMap != null && currentBatchFileMap.TryGetValue(docResult.FileId, out var sourceFile))
+                    {
+                        docResult.SubFolder = sourceFile.FolderPath;
+                    }
+                }
+
                 if (currentSchema?.EnablePostProcessing == true)
                 {
                     foreach (var docResult in documentResults)
@@ -532,7 +540,7 @@ public partial class Home
         if (!isRetry)
         {
             // Resolve folder path to ID
-            var folderPath = settings.UseSampling ? settings.RootFolderPath : settings.DriveFolderPath;
+            var folderPath = settings.UseSampling ? settings.RootFolderPath : GetAnalysisFolderPath();
             var folderId = await ResolveDriveFolderIdAsync(folderPath, "Drive folder path");
             if (folderId == null)
             {
