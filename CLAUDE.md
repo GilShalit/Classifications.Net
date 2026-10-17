@@ -103,7 +103,7 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 
 - **Backend:** Azure Functions only (the Google Apps Script backend was removed)
 - **File uploads:** Resumable upload protocol to Gemini; polling for file activation (12 attempts, 1s delay)
-- **Batch processing:** Gemini Batch API with chunked uploads (default 50 files/chunk, max 500 files)
+- **Batch processing:** Gemini Batch API with chunked uploads (default 50 files/chunk; no file-count limit in code)
 - **Context caching:** Gemini prompt caching with 2-hour TTL to reduce API costs
 - **Retry strategy:** Exponential backoff (3 retries, 1s initial delay) for transient failures
 - **Timeouts:** Client → API HttpClient 5 minutes; API → Gemini HttpClient 10 minutes; file activation polling ~12 seconds

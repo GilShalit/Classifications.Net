@@ -38,7 +38,6 @@ public class AppSettings
     public int BatchTimeoutMinutes { get; set; } = 1200;
     public bool UseContextCaching { get; set; } = true;
     public int ContextCacheTtlSeconds { get; set; } = 7200;
-    public int MaxFilesPerBatch { get; set; } = 500;
 
     /// <summary>
     /// Number of files to upload per chunk when using True Batch Processing
@@ -56,6 +55,14 @@ public class AppSettings
     /// Display-only — the actual directory handle is stored in JS via the File System Access API.
     /// </summary>
     public string LocalSavePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// When true, runs the analysis once per direct sub-folder of <see cref="RootFolderPath"/>
+    /// whose name is between <see cref="FolderRangeFrom"/> and <see cref="FolderRangeTo"/> (inclusive).
+    /// </summary>
+    public bool UseFolderRange { get; set; } = false;
+    public string FolderRangeFrom { get; set; } = string.Empty;
+    public string FolderRangeTo { get; set; } = string.Empty;
 }
 
 /// <summary>

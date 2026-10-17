@@ -26,6 +26,10 @@ public partial class Home : IDisposable
     // App version from helper
     private static string AppVersion => AppVersionHelper.Version;
 
+    // Refresh the Google token when less than this remains before expiry
+    private static readonly TimeSpan TokenRefreshMargin = TimeSpan.FromMinutes(10);
+    private const string SessionExpiredMessage = "Google session expired and could not be refreshed. Sign in again to continue.";
+
     private AppSettings settings = new();
     private List<DocumentResult> results = new();
     private List<DocumentError> errors = new();
@@ -56,7 +60,7 @@ public partial class Home : IDisposable
         !string.IsNullOrEmpty(settings.GeminiApiKey) &&
         (settings.UseSampling
             ? !string.IsNullOrEmpty(settings.RootFolderPath)
-            : !string.IsNullOrEmpty(settings.DriveFolderPath)) &&
+            : !string.IsNullOrEmpty(folderPathOverride ?? settings.DriveFolderPath)) &&
         currentSchema != null;
 
     /// <summary>
@@ -149,7 +153,7 @@ public partial class Home : IDisposable
             {
                 var export = new AnalysisResultsExport
                 {
-                    FolderPath = settings.DriveFolderPath ?? string.Empty,
+                    FolderPath = folderPathOverride ?? settings.DriveFolderPath ?? string.Empty,
                     ProcessedAt = DateTime.UtcNow,
                     Documents = results,
                     Errors = errors
@@ -203,10 +207,10 @@ public partial class Home : IDisposable
                 return samplingPrefix;
             }
 
-            if (string.IsNullOrEmpty(settings.DriveFolderPath))
+            var pathForName = folderPathOverride ?? settings.DriveFolderPath;
+            if (string.IsNullOrEmpty(pathForName))
                 return "export";
 
-            var pathForName = settings.DriveFolderPath;
             if (pathForName.StartsWith("My Drive/", StringComparison.OrdinalIgnoreCase))
                 pathForName = pathForName["My Drive/".Length..];
             else if (pathForName.StartsWith("Shared with me/", StringComparison.OrdinalIgnoreCase))
@@ -305,15 +309,12 @@ public partial class Home : IDisposable
     }
 
     /// <summary>
-    /// Resolves a Google Drive folder path to a folder ID.
-    /// Returns null and sets authError if resolution fails.
-    /// </summary>
-    /// <summary>
     /// Returns the analysis folder path. A path not starting with "My Drive" or "Shared with me"
     /// is treated as relative to <see cref="AppSettings.RootFolderPath"/>.
     /// </summary>
     private string GetAnalysisFolderPath()
     {
+        if (folderPathOverride != null) return folderPathOverride;
         var path = settings.DriveFolderPath?.Trim() ?? string.Empty;
         if (path.StartsWith("My Drive", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("Shared with me", StringComparison.OrdinalIgnoreCase) ||
@@ -324,10 +325,20 @@ public partial class Home : IDisposable
         return $"{settings.RootFolderPath.Trim().TrimEnd('/')}/{path.TrimStart('/')}";
     }
 
+    /// <summary>
+    /// Resolves a Google Drive folder path to a folder ID.
+    /// Returns null and sets authError if resolution fails.
+    /// </summary>
     private async Task<string?> ResolveDriveFolderIdAsync(string folderPath, string fieldName)
     {
         try
         {
+            if (!await AuthService.EnsureValidTokenAsync(TokenRefreshMargin))
+            {
+                authError = SessionExpiredMessage;
+                return null;
+            }
+
             var folderId = await DriveService.ResolveFolderPathAsync(folderPath, AuthService.CurrentToken!.AccessToken);
             if (folderId == null)
             {
@@ -469,6 +480,12 @@ public partial class Home : IDisposable
                     continue;
                 }
 
+                if (!await AuthService.EnsureValidTokenAsync(TokenRefreshMargin))
+                {
+                    authError = SessionExpiredMessage;
+                    break;
+                }
+
                 var (result, analysisError) = await AzureAnalyzerService.AnalyzeDocumentAsync(
                     ToSharedDriveFile(file),
                     AuthService.CurrentToken!.AccessToken,
@@ -561,6 +578,7 @@ public partial class Home : IDisposable
 
     private void CancelSequentialRun()
     {
+        folderRangeCancelRequested = true;
         _sequentialCts?.Cancel();
     }
 

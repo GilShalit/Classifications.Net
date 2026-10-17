@@ -145,6 +145,17 @@ public partial class Home
                     Size = f.Size
                 }).ToList();
 
+                if (!await AuthService.EnsureValidTokenAsync(TokenRefreshMargin))
+                {
+                    authError = SessionExpiredMessage;
+                    batchState.ErrorMessage = authError;
+                    currentFileName = $"Error: {authError}";
+                    batchState.CurrentStatusMessage = currentFileName;
+                    StateHasChanged();
+                    FinalizeAnalysisRun();
+                    return;
+                }
+
                 var uploadResponse = await AzureBatchService.UploadFilesToGeminiAsync(
                     sharedFiles,
                     AuthService.CurrentToken!.AccessToken,
@@ -686,6 +697,7 @@ public partial class Home
 
     private async Task CancelBatchProcessing()
     {
+        folderRangeCancelRequested = true;
         batchCancellationTokenSource?.Cancel();
         StopBatchTimeoutTimer();
         ResetBatchState();

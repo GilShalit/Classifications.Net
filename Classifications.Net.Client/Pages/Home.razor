@@ -93,8 +93,9 @@
                             Cancel
                         </button>
                     }
-                    <button class="btn btn-accent btn-lg" @onclick="() => StartAnalysis()"
-                            disabled="@(!CanStartAnalysis || isProcessing)">
+                    <button class="btn btn-accent btn-lg"
+                            @onclick="() => settings.UseFolderRange ? StartFolderRangeAnalysis() : StartAnalysis()"
+                            disabled="@(!(settings.UseFolderRange ? CanStartFolderRange : CanStartAnalysis) || isProcessing || isFolderRangeRunning)">
                         @if (isProcessing)
                         {
                             <div class="spinner me-2"></div>
@@ -102,12 +103,16 @@
                         }
                         else
                         {
-                            <span>Go - Analyze Documents</span>
+                            <span>@(settings.UseFolderRange ? "Go - Analyze Folder Range" : "Go - Analyze Documents")</span>
                         }
                     </button>
                 </div>
             </div>
 
+            @if (!string.IsNullOrEmpty(folderRangeStatus))
+            {
+                <div class="alert alert-info mt-3 mb-0">@folderRangeStatus</div>
+            }
             @if (!string.IsNullOrEmpty(authError))
             {
                 <div class="alert alert-danger mt-3 mb-0">@authError</div>

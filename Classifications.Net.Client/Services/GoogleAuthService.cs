@@ -15,6 +15,12 @@ public interface IGoogleAuthService
     Task<GoogleAuthToken?> SignInAsync();
     Task SignOutAsync();
     Task<GoogleAuthToken?> TryRestoreSessionAsync();
+
+    /// <summary>
+    /// Ensures the token is valid for at least <paramref name="minRemaining"/>; refreshes silently if not.
+    /// Returns false if the token could not be refreshed.
+    /// </summary>
+    Task<bool> EnsureValidTokenAsync(TimeSpan minRemaining);
 }
 
 public class GoogleAuthService : IGoogleAuthService, IAsyncDisposable
@@ -96,6 +102,36 @@ public class GoogleAuthService : IGoogleAuthService, IAsyncDisposable
         }
         
         return null;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> EnsureValidTokenAsync(TimeSpan minRemaining)
+    {
+        if (CurrentToken != null && CurrentToken.ExpiresAt > DateTime.UtcNow.Add(minRemaining))
+            return true;
+
+        try
+        {
+            var result = await _jsRuntime.InvokeAsync<GoogleTokenResponse>("googleAuth.refreshSilently", CurrentToken?.Email);
+            if (result != null && !string.IsNullOrEmpty(result.AccessToken))
+            {
+                CurrentToken = new GoogleAuthToken
+                {
+                    AccessToken = result.AccessToken,
+                    ExpiresAt = DateTime.UtcNow.AddSeconds(result.ExpiresIn),
+                    Email = result.Email ?? CurrentToken?.Email
+                };
+                await _localStorage.SetItemAsync(TokenStorageKey, CurrentToken);
+                OnAuthStateChanged?.Invoke(CurrentToken);
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Silent token refresh failed: {ex.Message}");
+        }
+
+        return false;
     }
 
     public async Task SignOutAsync()

@@ -59,6 +59,26 @@ window.googleAuth = {
     },
 
     /**
+     * Request a new token without the consent screen (works after initial consent).
+     * Opens a short-lived popup, so popups must be allowed for the site when called from a timer.
+     * @param {string} email - login_hint so Google picks the same account
+     * @returns {Promise<object>} Token response
+     */
+    refreshSilently: function (email) {
+        return new Promise((resolve, reject) => {
+            if (!this.tokenClient) {
+                reject({ error: 'Token client not initialized' });
+                return;
+            }
+
+            this.pendingResolve = resolve;
+            this.pendingReject = reject;
+
+            this.tokenClient.requestAccessToken({ prompt: '', login_hint: email || undefined });
+        });
+    },
+
+    /**
      * Handle token response from Google
      * @param {object} response - Token response from GIS
      */

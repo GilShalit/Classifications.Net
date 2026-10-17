@@ -131,6 +131,30 @@
                     <div class="form-text">Auto-save results after each run</div>
                 </div>
             </div>
+            <div class="row g-3 mt-1">
+                <div class="col-md-3 d-flex align-items-center">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" @bind="Settings.UseFolderRange" id="useFolderRange"
+                               disabled="@Settings.UseSampling">
+                        <label class="form-check-label" for="useFolderRange"><strong>Folder Range</strong></label>
+                    </div>
+                    <div class="form-text ms-2">One run per sub-folder of Root Folder Path</div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">From Folder</label>
+                    <input type="text" class="form-control" @bind="Settings.FolderRangeFrom" placeholder="B003"
+                           disabled="@(!Settings.UseFolderRange)" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">To Folder</label>
+                    <input type="text" class="form-control" @bind="Settings.FolderRangeTo" placeholder="B017"
+                           disabled="@(!Settings.UseFolderRange)" />
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="ResetFolderRangeProgress"
+                            disabled="@(!Settings.UseFolderRange)">Reset Range Progress</button>
+                </div>
+            </div>
             <div class="col-12">
                 <hr class="my-2 border-2" />
             </div>

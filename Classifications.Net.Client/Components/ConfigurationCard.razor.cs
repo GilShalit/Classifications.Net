@@ -39,6 +39,14 @@ public partial class ConfigurationCard
         await OnSettingsChanged.InvokeAsync();
     }
 
+    /// <summary>
+    /// Clears saved folder range progress so the next run starts from the first folder.
+    /// </summary>
+    private async Task ResetFolderRangeProgress()
+    {
+        await LocalStorage.RemoveItemAsync(FolderRangeProgress.StorageKey);
+    }
+
     private async Task SaveSettings()
     {
         try
