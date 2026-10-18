@@ -55,6 +55,7 @@ public partial class Home
                 IsTrueBatch = true,
                 IsChunkBased = false,
                 BatchId = batchId,
+                GeminiModel = settings.GeminiModel,
                 TotalFiles = validFiles.Count,
                 SubmittedAt = DateTime.UtcNow,
                 CurrentPhase = TrueBatchPhase.Initializing,
@@ -84,7 +85,7 @@ public partial class Home
                 var cacheResponse = await AzureBatchService.CreateContextCacheAsync(
                     prompt,
                     settings.GeminiApiKey,
-                    settings.GeminiModel,
+                    batchState.GeminiModel,
                     settings.AzureFunctionBaseUrl,
                     settings.ContextCacheTtlSeconds);
 
@@ -219,7 +220,7 @@ public partial class Home
                 allFileMappings,
                 batchState.GeminiCacheName == null ? prompt : null,
                 batchState.GeminiCacheName,
-                settings.GeminiModel,
+                batchState.GeminiModel,
                 settings.AzureFunctionBaseUrl,
                 currentBatchId!);
 
@@ -251,7 +252,7 @@ public partial class Home
             var submitResponse = await AzureBatchService.SubmitBatchJobAsync(
                 jsonlResponse.JsonlContent,
                 settings.GeminiApiKey,
-                settings.GeminiModel,
+                batchState.GeminiModel,
                 settings.AzureFunctionBaseUrl,
                 currentBatchId!);
 
@@ -450,6 +451,7 @@ public partial class Home
 
                 foreach (var docResult in documentResults)
                 {
+                    docResult.GeminiModel = batchState.GeminiModel;
                     if (currentBatchFileMap != null && currentBatchFileMap.TryGetValue(docResult.FileId, out var sourceFile))
                     {
                         docResult.SubFolder = sourceFile.FolderPath;

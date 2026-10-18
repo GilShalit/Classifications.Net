@@ -246,6 +246,12 @@ public class DocumentResult
     /// </summary>
     [JsonPropertyName("analysisDurationSeconds")]
     public int AnalysisDurationSeconds { get; set; }
+
+    /// <summary>
+    /// Gemini model used to analyze this file (from the UI setting at run time)
+    /// </summary>
+    [JsonPropertyName("geminiModel")]
+    public string GeminiModel { get; set; } = string.Empty;
 }
 
 /// <summary>

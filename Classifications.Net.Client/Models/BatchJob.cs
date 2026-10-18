@@ -341,7 +341,12 @@ public class BatchProcessingState
     /// If Gemini caching wasn't available, the reason why (for diagnostics)
     /// </summary>
     public string? CacheFallbackReason { get; set; }
-    
+
+    /// <summary>
+    /// Gemini model captured when the batch started; used for all batch calls and result tagging
+    /// </summary>
+    public string GeminiModel { get; set; } = string.Empty;
+
     /// <summary>
     /// Current status of the batch job
     /// </summary>

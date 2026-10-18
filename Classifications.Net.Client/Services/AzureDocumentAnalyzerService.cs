@@ -176,7 +176,8 @@ public class AzureDocumentAnalyzerService : IAzureDocumentAnalyzerService
                     FileName = file.Name,
                     Analysis = analysis,
                     RawJson = analyzerResponse.RawText,
-                    ProcessedAt = DateTime.UtcNow
+                    ProcessedAt = DateTime.UtcNow,
+                    GeminiModel = geminiModel
                 }, null);
             }
             else

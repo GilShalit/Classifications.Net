@@ -55,6 +55,7 @@ public class CsvExportService : ICsvExportService
         headers.Add("ProcessedAt");
         headers.Add("FileSizeMB");
         headers.Add("AnalysisDurationSeconds");
+        headers.Add("GeminiModel");
         sb.AppendLine(string.Join(",", headers.Select(EscapeCsvField)));
 
         // Build rows
@@ -85,6 +86,7 @@ public class CsvExportService : ICsvExportService
             row.Add(EscapeCsvField(result.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss")));
             row.Add(EscapeCsvField(result.FileSizeMB.ToString("F1")));
             row.Add(EscapeCsvField(result.AnalysisDurationSeconds.ToString()));
+            row.Add(EscapeCsvField(result.GeminiModel));
             sb.AppendLine(string.Join(",", row));
         }
 
