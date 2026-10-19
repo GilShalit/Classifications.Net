@@ -553,8 +553,9 @@ public partial class Home : IDisposable
             }
 
             // Auto-save results to local folder if configured and run produced results
+            // (folder range runs save once per folder themselves)
             string? saveMessage = null;
-            if (string.IsNullOrEmpty(authError) && results.Count > 0)
+            if (string.IsNullOrEmpty(authError) && results.Count > 0 && !isFolderRangeRunning)
             {
                 var saved = await AutoSaveResultsAsync();
                 saveMessage = saved

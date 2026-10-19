@@ -62,7 +62,7 @@ External APIs:
 - `IGeminiSequentialService` — Single document analysis flow
 - `IGoogleDriveService` — Drive file download with token fallback
 
-**API endpoints** (`Functions/`): `GET welcome`, `POST analyze`, `POST|DELETE batch/cache`, `POST batch/upload`, `batch/jsonl`, `batch/submit`, `batch/status`, `batch/results`, `batch/cancel-all`, `batch/cleanup`
+**API endpoints** (`Functions/`): `GET welcome`, `POST analyze`, `POST|DELETE batch/cache`, `POST batch/upload`, `batch/jsonl`, `batch/submit`, `batch/status`, `batch/results`, `batch/cancel-all`, `batch/cleanup`, `batch/delete-all-files`
 
 **Frontend:**
 - `IGoogleAuthService` — OAuth token management
@@ -103,7 +103,9 @@ dotnet publish ./Classifications.Net.Api -c Release -o ./api_publish
 
 - **Backend:** Azure Functions only (the Google Apps Script backend was removed)
 - **File uploads:** Resumable upload protocol to Gemini; polling for file activation (12 attempts, 1s delay)
-- **Batch processing:** Gemini Batch API with chunked uploads (default 50 files/chunk; no file-count limit in code)
+- **Batch processing:** Gemini Batch API with chunked uploads (default 50 files/chunk; no file-count limit in code). A chunk in which every file fails to upload aborts the run with the first Gemini error.
+- **Gemini file storage:** The File API holds at most 20 GB per project; files expire after 48 hours. After each batch run, `CleanupTrueBatchResourcesAsync` deletes the uploaded PDFs, the JSONL input and the batch output file (in chunks of 50 via `batch/cleanup`). The "Delete Gemini Files" button calls `batch/delete-all-files` repeatedly (one page of up to 100 files per call) to delete every stored file for the API key.
+- **Folder range runs:** Stop after 2 consecutive failed folders (`MaxConsecutiveFolderFailures` in `Home.FolderRange.cs`), since such failures usually share an account-level cause. After a folder's run, files with no result (missing from batch results or with a retryable error, via `UnprocessedFilesHelper`) are retried once; results are then auto-saved once per folder (the batch/sequential flows skip their own auto-save while `isFolderRangeRunning`). Files still unprocessed are stored in `FolderRangeProgress.PartialFolders` and listed in a warning notice; the folder is still marked complete.
 - **Context caching:** Gemini prompt caching with 2-hour TTL to reduce API costs
 - **Retry strategy:** Exponential backoff (3 retries, 1s initial delay) for transient failures
 - **Timeouts:** Client → API HttpClient 5 minutes; API → Gemini HttpClient 10 minutes; file activation polling ~12 seconds

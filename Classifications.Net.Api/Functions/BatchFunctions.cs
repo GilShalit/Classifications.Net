@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Classifications.Net.Api.Services;
 using Classifications.Net.Shared.Api;
@@ -158,6 +159,8 @@ public class BatchFunctions
                     }
                     else
                     {
+                        _logger.LogWarning("Gemini upload failed for {FileName} ({FileId}): {Error}",
+                            file.FileName, file.FileId, error);
                         errors.Add(new BatchFileError
                         {
                             FileId = file.FileId,
@@ -391,6 +394,43 @@ public class BatchFunctions
 
     #endregion
 
+    #region Delete All Files
+
+    [Function("DeleteAllGeminiFiles")]
+    public async Task<HttpResponseData> DeleteAllGeminiFiles(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "batch/delete-all-files")] HttpRequestData req)
+    {
+        _logger.LogInformation("DeleteAllGeminiFiles function triggered");
+
+        try
+        {
+            var request = await req.ReadFromJsonAsync<DeleteAllGeminiFilesRequest>();
+
+            if (request == null || string.IsNullOrEmpty(request.GeminiApiKey))
+            {
+                return await CreateJsonResponseAsync(req, HttpStatusCode.BadRequest, new DeleteAllGeminiFilesResponse
+                {
+                    Success = false,
+                    Error = "Missing required field: geminiApiKey"
+                });
+            }
+
+            var result = await _batchService.DeleteAllFilesAsync(request.GeminiApiKey, request.MaxFiles);
+            return await CreateJsonResponseAsync(req, HttpStatusCode.OK, result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in DeleteAllGeminiFiles function");
+            return await CreateJsonResponseAsync(req, HttpStatusCode.InternalServerError, new DeleteAllGeminiFilesResponse
+            {
+                Success = false,
+                Error = ex.Message
+            });
+        }
+    }
+
+    #endregion
+
     #region Cleanup
 
     [Function("CleanupBatch")]
@@ -412,23 +452,23 @@ public class BatchFunctions
                 });
             }
             
-            var cleanedItems = new List<string>();
-            var errors = new List<string>();
-            
-            // Delete uploaded files
+            var cleanedItems = new ConcurrentQueue<string>();
+            var errors = new ConcurrentQueue<string>();
+
+            // Delete uploaded files (in parallel to stay within the managed API timeout)
             if (request.FileNames != null)
             {
-                foreach (var fileName in request.FileNames)
+                await Parallel.ForEachAsync(request.FileNames, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (fileName, _) =>
                 {
                     if (await _batchService.DeleteGeminiFileAsync(fileName, request.GeminiApiKey))
                     {
-                        cleanedItems.Add($"file:{fileName}");
+                        cleanedItems.Enqueue($"file:{fileName}");
                     }
                     else
                     {
-                        errors.Add($"Failed to delete: {fileName}");
+                        errors.Enqueue($"Failed to delete: {fileName}");
                     }
-                }
+                });
             }
             
             // Delete JSONL file
@@ -436,7 +476,7 @@ public class BatchFunctions
             {
                 if (await _batchService.DeleteGeminiFileAsync(request.JsonlFileUri, request.GeminiApiKey))
                 {
-                    cleanedItems.Add($"jsonl:{request.JsonlFileUri}");
+                    cleanedItems.Enqueue($"jsonl:{request.JsonlFileUri}");
                 }
             }
             
@@ -451,15 +491,15 @@ public class BatchFunctions
                 
                 if (deleteResult.Success)
                 {
-                    cleanedItems.Add($"cache:{request.GeminiCacheName}");
+                    cleanedItems.Enqueue($"cache:{request.GeminiCacheName}");
                 }
             }
             
             return await CreateJsonResponseAsync(req, HttpStatusCode.OK, new CleanupBatchResponse
             {
                 Success = true,
-                CleanedItems = cleanedItems,
-                Errors = errors.Count > 0 ? errors : null,
+                CleanedItems = cleanedItems.ToList(),
+                Errors = errors.IsEmpty ? null : errors.ToList(),
                 Message = $"Cleaned up {cleanedItems.Count} item(s)"
             });
         }

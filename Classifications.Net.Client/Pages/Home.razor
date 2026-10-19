@@ -87,6 +87,21 @@
                             Cancel All Batches
                         </button>
                     }
+                    @if (!isProcessing && !isFolderRangeRunning)
+                    {
+                        <button class="btn btn-outline-danger btn-sm" @onclick="DeleteAllGeminiFiles" disabled="@isDeletingGeminiFiles"
+                                title="Delete all files stored in the Gemini File API for this API key (frees the 20 GB storage limit)">
+                            @if (isDeletingGeminiFiles)
+                            {
+                                <div class="spinner me-1" style="width:14px;height:14px;border-color:rgba(currentColor,0.3);border-top-color:currentColor;"></div>
+                                <span>Deleting Gemini Files (@deletedGeminiFilesCount)</span>
+                            }
+                            else
+                            {
+                                <span>Delete Gemini Files</span>
+                            }
+                        </button>
+                    }
                     @if (isProcessing && !settings.UseBatchProcessing)
                     {
                         <button class="btn btn-outline-danger btn-sm" @onclick="CancelSequentialRun">
@@ -112,6 +127,10 @@
             @if (!string.IsNullOrEmpty(folderRangeStatus))
             {
                 <div class="alert alert-info mt-3 mb-0">@folderRangeStatus</div>
+            }
+            @if (!string.IsNullOrEmpty(folderRangePartialNotice))
+            {
+                <div class="alert alert-warning mt-3 mb-0">@folderRangePartialNotice</div>
             }
             @if (!string.IsNullOrEmpty(authError))
             {

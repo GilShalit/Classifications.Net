@@ -418,3 +418,53 @@ public class CancelAllBatchesResponse
 }
 
 #endregion
+
+#region Delete All Files
+
+/// <summary>
+/// Request to delete files stored in the Gemini File API for an API key.
+/// Each call deletes at most one page of files; call again while HasMore is true.
+/// </summary>
+public class DeleteAllGeminiFilesRequest
+{
+    [JsonPropertyName("geminiApiKey")]
+    public string GeminiApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Maximum number of files to delete in this call (1-100)
+    /// </summary>
+    [JsonPropertyName("maxFiles")]
+    public int MaxFiles { get; set; } = 100;
+}
+
+/// <summary>
+/// Response from one delete-all-files call
+/// </summary>
+public class DeleteAllGeminiFilesResponse
+{
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+
+    [JsonPropertyName("deletedCount")]
+    public int DeletedCount { get; set; }
+
+    [JsonPropertyName("failedCount")]
+    public int FailedCount { get; set; }
+
+    /// <summary>
+    /// Total size of the deleted files in bytes
+    /// </summary>
+    [JsonPropertyName("deletedBytes")]
+    public long DeletedBytes { get; set; }
+
+    /// <summary>
+    /// True when more files were listed beyond this page
+    /// </summary>
+    [JsonPropertyName("hasMore")]
+    public bool HasMore { get; set; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+#endregion

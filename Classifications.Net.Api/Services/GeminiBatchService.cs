@@ -62,6 +62,12 @@ public interface IGeminiBatchService
     /// Best-effort: errors are logged but do not throw.
     /// </summary>
     Task<CancelAllBatchesResponse> CancelAllActiveBatchesAsync(string apiKey);
+
+    /// <summary>
+    /// Lists one page of files in the Gemini File API and deletes them.
+    /// Call repeatedly while the response's HasMore is true.
+    /// </summary>
+    Task<DeleteAllGeminiFilesResponse> DeleteAllFilesAsync(string apiKey, int maxFiles);
 }
 
 public class GeminiBatchService : IGeminiBatchService
@@ -755,6 +761,86 @@ public class GeminiBatchService : IGeminiBatchService
         {
             _logger.LogError(ex, "Exception in CancelAllActiveBatchesAsync");
             return new CancelAllBatchesResponse { Success = false, Error = ex.Message };
+        }
+    }
+
+    /// <summary>
+    /// Lists one page of Gemini files and deletes them in parallel.
+    /// Kept to one page per call to stay within the Static Web Apps managed API timeout.
+    /// </summary>
+    public async Task<DeleteAllGeminiFilesResponse> DeleteAllFilesAsync(string apiKey, int maxFiles)
+    {
+        try
+        {
+            var pageSize = Math.Clamp(maxFiles, 1, 100);
+            var listUrl = $"{GEMINI_API_BASE}/files?pageSize={pageSize}&key={apiKey}";
+            var listResponse = await _httpClient.GetAsync(listUrl);
+            var listText = await listResponse.Content.ReadAsStringAsync();
+
+            if (!listResponse.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Failed to list files ({StatusCode}): {Response}", listResponse.StatusCode, listText);
+                return new DeleteAllGeminiFilesResponse { Success = false, Error = $"List failed ({listResponse.StatusCode}): {listText}" };
+            }
+
+            using var listDoc = JsonDocument.Parse(listText);
+            var root = listDoc.RootElement;
+
+            // Response: { "files": [ { "name": "files/xxx", "sizeBytes": "123", ... } ], "nextPageToken": "..." }
+            var files = new List<(string Name, long SizeBytes)>();
+            if (root.TryGetProperty("files", out var filesArray) && filesArray.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var file in filesArray.EnumerateArray())
+                {
+                    var name = file.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+                    if (string.IsNullOrEmpty(name)) continue;
+
+                    long size = 0;
+                    if (file.TryGetProperty("sizeBytes", out var sizeProp))
+                    {
+                        var sizeText = sizeProp.ValueKind == JsonValueKind.String ? sizeProp.GetString() : sizeProp.GetRawText();
+                        long.TryParse(sizeText, out size);
+                    }
+                    files.Add((name, size));
+                }
+            }
+
+            var hasMore = root.TryGetProperty("nextPageToken", out var tokenProp) &&
+                          !string.IsNullOrEmpty(tokenProp.GetString());
+
+            int deletedCount = 0;
+            int failedCount = 0;
+            long deletedBytes = 0;
+
+            await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (file, _) =>
+            {
+                if (await _geminiService.DeleteFileAsync(file.Name, apiKey))
+                {
+                    Interlocked.Increment(ref deletedCount);
+                    Interlocked.Add(ref deletedBytes, file.SizeBytes);
+                }
+                else
+                {
+                    Interlocked.Increment(ref failedCount);
+                }
+            });
+
+            _logger.LogInformation("Deleted {Deleted} Gemini file(s) ({Bytes} bytes), {Failed} failed, hasMore={HasMore}",
+                deletedCount, deletedBytes, failedCount, hasMore);
+
+            return new DeleteAllGeminiFilesResponse
+            {
+                Success = true,
+                DeletedCount = deletedCount,
+                FailedCount = failedCount,
+                DeletedBytes = deletedBytes,
+                HasMore = hasMore
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Exception in DeleteAllFilesAsync");
+            return new DeleteAllGeminiFilesResponse { Success = false, Error = ex.Message };
         }
     }
 

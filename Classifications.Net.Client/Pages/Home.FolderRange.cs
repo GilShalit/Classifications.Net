@@ -16,6 +16,15 @@ public partial class Home
     private bool isFolderRangeRunning;
     private bool folderRangeCancelRequested;
     private string? folderRangeStatus;
+    // Lists completed folders that still have unprocessed files
+    private string? folderRangePartialNotice;
+
+    // File names listed per partial folder in the notice
+    private const int MaxListedUnprocessedFiles = 20;
+
+    // Consecutive folder failures that stop the range run, since they usually share an
+    // account-level cause (storage, quota, key) that later folders would hit too
+    private const int MaxConsecutiveFolderFailures = 2;
 
     private bool CanStartFolderRange =>
         AuthService.IsAuthenticated &&
@@ -36,6 +45,7 @@ public partial class Home
         if (!CanStartFolderRange || isProcessing || isFolderRangeRunning) return;
 
         authError = null;
+        folderRangePartialNotice = null;
         folderRangeCancelRequested = false;
 
         if (!await JS.InvokeAsync<bool>("hasLocalSaveDirectory"))
@@ -85,6 +95,7 @@ public partial class Home
             var skipped = folders.Count(progress.CompletedFolders.Contains);
             var failed = new List<string>();
             string? stoppedAt = null;
+            int consecutiveFailures = 0;
 
             for (int i = 0; i < folders.Count; i++)
             {
@@ -108,21 +119,81 @@ public partial class Home
                 if (authError != null)
                 {
                     failed.Add($"{folder}: {authError}");
+                    if (++consecutiveFailures >= MaxConsecutiveFolderFailures)
+                    {
+                        stoppedAt = folder;
+                        break;
+                    }
                     continue;
                 }
 
+                consecutiveFailures = 0;
+
+                // Retry files with no result once (e.g. uploads refused when File API storage filled up)
+                var unprocessed = GetUnprocessedFiles();
+                string? retryError = null;
+                if (unprocessed.Count > 0)
+                {
+                    folderRangeStatus = $"Folder {i + 1}/{folders.Count}: {folder} — retrying {unprocessed.Count} unprocessed file(s)";
+                    StateHasChanged();
+
+                    if (settings.UseBatchProcessing)
+                    {
+                        pendingRetryFiles = unprocessed;
+                    }
+                    await StartAnalysis(isRetry: true);
+
+                    // A failed retry keeps the folder's first-pass results; the files stay listed as unprocessed
+                    retryError = authError;
+                    if (retryError != null)
+                    {
+                        Console.WriteLine($"[FolderRange] Retry for {folder} failed: {retryError}");
+                    }
+                    authError = null;
+                    unprocessed = UnprocessedFilesHelper.Remaining(unprocessed, results);
+                }
+
+                // Saved once per folder (after the retry) so a folder doesn't produce two result files
+                await AutoSaveResultsAsync();
+
+                if (unprocessed.Count > 0)
+                {
+                    progress.PartialFolders[folder] = unprocessed.Select(f => f.Name).ToList();
+                }
+                else
+                {
+                    progress.PartialFolders.Remove(folder);
+                }
                 progress.CompletedFolders.Add(folder);
                 await LocalStorage.SetItemAsync(FolderRangeProgress.StorageKey, progress);
+
+                if (folderRangeCancelRequested || retryError == SessionExpiredMessage)
+                {
+                    authError = retryError;
+                    stoppedAt = folder;
+                    break;
+                }
             }
 
             var completed = folders.Count(progress.CompletedFolders.Contains);
+            var stopReason = consecutiveFailures >= MaxConsecutiveFolderFailures
+                ? $" after {consecutiveFailures} consecutive failed folders"
+                : "";
             folderRangeStatus = stoppedAt != null
-                ? $"Folder range stopped at {stoppedAt} ({completed}/{folders.Count} completed). Run again to resume."
+                ? $"Folder range stopped at {stoppedAt}{stopReason} ({completed}/{folders.Count} completed). Run again to resume."
                 : $"Folder range finished: {completed}/{folders.Count} folders completed.";
             if (failed.Count > 0)
             {
                 authError = $"Failed folders (run again to retry them): {string.Join("; ", failed)}";
             }
+
+            var partial = folders
+                .Where(progress.PartialFolders.ContainsKey)
+                .Select(f => DescribePartialFolder(f, progress.PartialFolders[f]))
+                .ToList();
+            folderRangePartialNotice = partial.Count > 0
+                ? $"Folders completed with unprocessed files (after one automatic retry): {string.Join("; ", partial)}"
+                : null;
         }
         finally
         {
@@ -130,6 +201,23 @@ public partial class Home
             isFolderRangeRunning = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>
+    /// Files of the last run with no result: missing from batch results or failed with a retryable error.
+    /// </summary>
+    private List<DriveFile> GetUnprocessedFiles()
+    {
+        return UnprocessedFilesHelper.Collect(missingBatchFiles, GetRetryableFiles(), currentBatchFileMap);
+    }
+
+    private static string DescribePartialFolder(string folder, List<string> fileNames)
+    {
+        var listed = string.Join(", ", fileNames.Take(MaxListedUnprocessedFiles));
+        var more = fileNames.Count > MaxListedUnprocessedFiles
+            ? $", +{fileNames.Count - MaxListedUnprocessedFiles} more"
+            : "";
+        return $"{folder}: {fileNames.Count} file(s) ({listed}{more})";
     }
 
     private async Task<FolderRangeProgress> LoadFolderRangeProgressAsync(string root, string from, string to)

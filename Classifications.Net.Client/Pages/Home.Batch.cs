@@ -2,6 +2,7 @@ using Classifications.Net.Client.Helpers;
 using Classifications.Net.Client.Models;
 using Classifications.Net.Client.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using SharedModels = Classifications.Net.Shared.Models;
 
 namespace Classifications.Net.Client.Pages;
@@ -40,6 +41,12 @@ public partial class Home
 
         var validFiles = ValidateAndFilterBatchFiles(files, isRetry);
         if (validFiles == null) return;
+
+        // Gemini resources created by this run, deleted in finally so uploaded files
+        // don't accumulate against the File API storage limit (they otherwise live 48 hours)
+        var geminiFilesToDelete = new List<string>();
+        string? jsonlFileName = null;
+        string? geminiCacheName = null;
 
         try
         {
@@ -93,6 +100,7 @@ public partial class Home
                 {
                     batchState.GeminiCacheName = cacheResponse.GeminiCacheName;
                     batchState.UsesGeminiCache = true;
+                    geminiCacheName = cacheResponse.GeminiCacheName;
                     Console.WriteLine($"Created Gemini context cache: {cacheResponse.GeminiCacheName}");
                 }
                 else
@@ -184,12 +192,37 @@ public partial class Home
                     return;
                 }
 
-                if (uploadResponse.FileMappings != null && uploadResponse.FileMappings.Count > 0)
+                foreach (var fileError in uploadResponse.Errors)
+                {
+                    Console.WriteLine($"Chunk {i + 1} file error: {fileError.FileName}: {fileError.Error}");
+                }
+
+                var chunkMappingCount = uploadResponse.FileMappings?.Count ?? 0;
+                if (uploadResponse.FileMappings != null && chunkMappingCount > 0)
                 {
                     foreach (var mapping in uploadResponse.FileMappings.Values)
                     {
                         allFileMappings[mapping.FileId] = mapping;
+                        if (!string.IsNullOrEmpty(mapping.GeminiFileName))
+                        {
+                            geminiFilesToDelete.Add(mapping.GeminiFileName);
+                        }
                     }
+                }
+
+                // A chunk where every file failed points to an account-level problem
+                // (e.g. File API storage full, quota, key) — stop instead of downloading the rest
+                if (chunkMappingCount == 0 && uploadResponse.Errors.Count > 0)
+                {
+                    authError = $"No files in chunk {i + 1}/{uploadChunks.Count} were uploaded to Gemini File API. " +
+                                $"First error ({uploadResponse.Errors[0].FileName}): {uploadResponse.Errors[0].Error}";
+                    Console.WriteLine(authError);
+                    batchState.ErrorMessage = authError;
+                    currentFileName = $"Error: {authError}";
+                    batchState.CurrentStatusMessage = currentFileName;
+                    StateHasChanged();
+                    FinalizeAnalysisRun();
+                    return;
                 }
 
                 batchState.UploadedFilesCount = allFileMappings.Count;
@@ -256,6 +289,8 @@ public partial class Home
                 settings.AzureFunctionBaseUrl,
                 currentBatchId!);
 
+            jsonlFileName = submitResponse.JsonlFileUri;
+
             if (!submitResponse.Success || string.IsNullOrEmpty(submitResponse.GeminiBatchName))
             {
                 authError = submitResponse.Error ?? "Failed to submit batch job";
@@ -274,7 +309,11 @@ public partial class Home
             batchState.CurrentStatusMessage = currentFileName;
             StateHasChanged();
 
-            await PollTrueBatchStatusAsync(submitResponse.GeminiBatchName, currentBatchId!, submitResponse.JsonlFileUri);
+            var responsesFile = await PollTrueBatchStatusAsync(submitResponse.GeminiBatchName, currentBatchId!);
+            if (!string.IsNullOrEmpty(responsesFile))
+            {
+                geminiFilesToDelete.Add(responsesFile);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -288,39 +327,68 @@ public partial class Home
         }
         finally
         {
-            await CleanupTrueBatchResourcesAsync(batchState?.Status?.BatchId, batchState?.GeminiCacheName);
+            await CleanupTrueBatchResourcesAsync(batchState?.Status?.BatchId, geminiFilesToDelete, jsonlFileName, geminiCacheName);
             FinalizeAnalysisRun();
             StateHasChanged();
         }
     }
 
+    // Files deleted per cleanup call, so each call stays within the managed API timeout
+    private const int CleanupChunkSize = 50;
+
     /// <summary>
-    /// Cleans up true batch resources (uploaded files, JSONL, context cache)
+    /// Cleans up true batch resources (uploaded files, JSONL, batch output file, context cache)
     /// </summary>
-    private async Task CleanupTrueBatchResourcesAsync(string? batchId, string? geminiCacheName)
+    private async Task CleanupTrueBatchResourcesAsync(
+        string? batchId,
+        List<string> geminiFileNames,
+        string? jsonlFileName,
+        string? geminiCacheName)
     {
-        try
+        if (geminiFileNames.Count == 0 && string.IsNullOrEmpty(jsonlFileName) && string.IsNullOrEmpty(geminiCacheName))
         {
-            if (!string.IsNullOrEmpty(batchId))
+            return;
+        }
+
+        Console.WriteLine($"Cleaning up true batch resources for batch: {batchId} ({geminiFileNames.Count} file(s))");
+
+        var chunks = geminiFileNames.Chunk(CleanupChunkSize).ToList();
+        if (chunks.Count == 0)
+        {
+            chunks.Add([]);
+        }
+
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            var isLast = i == chunks.Count - 1;
+            try
             {
-                Console.WriteLine($"Cleaning up true batch resources for batch: {batchId}");
-                await AzureBatchService.CleanupBatchAsync(
-                    batchId,
+                var response = await AzureBatchService.CleanupBatchAsync(
+                    batchId ?? string.Empty,
                     settings.GeminiApiKey,
                     settings.AzureFunctionBaseUrl,
-                    geminiCacheName: geminiCacheName);
+                    fileNames: chunks[i].ToList(),
+                    jsonlFileUri: isLast ? jsonlFileName : null,
+                    geminiCacheName: isLast ? geminiCacheName : null);
+
+                if (!response.Success || response.Errors?.Count > 0)
+                {
+                    var detail = response.Error ?? string.Join("; ", response.Errors!);
+                    Console.WriteLine($"Warning: cleanup chunk {i + 1}/{chunks.Count}: {detail}");
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Warning: Failed to cleanup true batch resources: {ex.Message}");
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to cleanup true batch resources: {ex.Message}");
+            }
         }
     }
 
     /// <summary>
     /// Polls Azure Functions (which polls Gemini) for batch job completion
     /// </summary>
-    private async Task PollTrueBatchStatusAsync(string geminiBatchName, string batchId, string? jsonlFileUri)
+    /// <returns>The Gemini batch output file name once the job finished, otherwise null</returns>
+    private async Task<string?> PollTrueBatchStatusAsync(string geminiBatchName, string batchId)
     {
         var pollIntervalMs = settings.BatchPollingIntervalMs > 0 ? settings.BatchPollingIntervalMs : 30000;
         var maxPollTimeMs = settings.BatchTimeoutMinutes * 60 * 1000;
@@ -387,7 +455,7 @@ public partial class Home
                     Console.WriteLine($"[BatchPoll] ResponsesFile: {responsesFile}");
 
                     await GetTrueBatchResultsAsync(geminiBatchName, batchId, responsesFile);
-                    break;
+                    return responsesFile;
                 }
 
                 await Task.Delay(pollIntervalMs, batchCancellationTokenSource?.Token ?? CancellationToken.None);
@@ -402,6 +470,8 @@ public partial class Home
                 await Task.Delay(pollIntervalMs, batchCancellationTokenSource?.Token ?? CancellationToken.None);
             }
         }
+
+        return null;
     }
 
     /// <summary>
@@ -499,9 +569,9 @@ public partial class Home
 
             batchState.CurrentPhase = TrueBatchPhase.Completed;
 
-            // Auto-save results to local folder if configured
+            // Auto-save results to local folder if configured (folder range runs save once per folder themselves)
             string saveStatus;
-            if (results.Count > 0)
+            if (results.Count > 0 && !isFolderRangeRunning)
             {
                 var saved = await AutoSaveResultsAsync();
                 saveStatus = saved
@@ -743,6 +813,72 @@ public partial class Home
         finally
         {
             isCancellingAllBatches = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// Manually delete every file stored in the Gemini File API for the current API key.
+    /// Use this to free File API storage (20 GB per project) left by earlier runs.
+    /// </summary>
+    private bool isDeletingGeminiFiles;
+    private int deletedGeminiFilesCount;
+
+    private async Task DeleteAllGeminiFiles()
+    {
+        if (string.IsNullOrEmpty(settings.GeminiApiKey) || string.IsNullOrEmpty(settings.AzureFunctionBaseUrl))
+        {
+            authError = "Gemini API key and Azure Function URL are required to delete Gemini files.";
+            StateHasChanged();
+            return;
+        }
+
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            "Delete ALL files stored in the Gemini File API for this API key?\n\n" +
+            "This includes files used by batch jobs still running in other sessions. Drive files are not affected.");
+        if (!confirmed) return;
+
+        isDeletingGeminiFiles = true;
+        deletedGeminiFilesCount = 0;
+        authError = string.Empty;
+        StateHasChanged();
+
+        int failedCount = 0;
+        long deletedBytes = 0;
+
+        try
+        {
+            while (true)
+            {
+                var result = await AzureBatchService.DeleteAllGeminiFilesAsync(
+                    settings.GeminiApiKey, settings.AzureFunctionBaseUrl);
+
+                if (!result.Success)
+                {
+                    authError = $"Delete Gemini files failed after deleting {deletedGeminiFilesCount} file(s): {result.Error}";
+                    return;
+                }
+
+                deletedGeminiFilesCount += result.DeletedCount;
+                failedCount += result.FailedCount;
+                deletedBytes += result.DeletedBytes;
+                StateHasChanged();
+
+                // Stop when nothing is left, or when a page could not be deleted at all
+                if (!result.HasMore || result.DeletedCount == 0) break;
+            }
+
+            var sizeGb = deletedBytes / (1024.0 * 1024 * 1024);
+            authError = $"Deleted {deletedGeminiFilesCount} Gemini file(s) ({sizeGb:N2} GB)." +
+                        (failedCount > 0 ? $" {failedCount} file(s) could not be deleted." : "");
+        }
+        catch (Exception ex)
+        {
+            authError = $"Delete Gemini files error: {ex.Message}";
+        }
+        finally
+        {
+            isDeletingGeminiFiles = false;
             StateHasChanged();
         }
     }

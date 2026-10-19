@@ -11,4 +11,10 @@ public class FolderRangeProgress
     public string From { get; set; } = string.Empty;
     public string To { get; set; } = string.Empty;
     public List<string> CompletedFolders { get; set; } = new();
+
+    /// <summary>
+    /// Completed folders that still had unprocessed files after the automatic retry:
+    /// folder name → names of the files with no result.
+    /// </summary>
+    public Dictionary<string, List<string>> PartialFolders { get; set; } = new();
 }

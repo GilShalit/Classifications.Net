@@ -97,6 +97,14 @@ public interface IAzureBatchAnalyzerService
         string apiBaseUrl);
 
     /// <summary>
+    /// Deletes one page (up to 100) of files stored in the Gemini File API for the API key.
+    /// Call repeatedly while the response's HasMore is true.
+    /// </summary>
+    Task<SharedApi.DeleteAllGeminiFilesResponse> DeleteAllGeminiFilesAsync(
+        string geminiApiKey,
+        string apiBaseUrl);
+
+    /// <summary>
     /// Parses batch results into DocumentResult and DocumentError lists
     /// </summary>
     (List<DocumentResult> Results, List<DocumentError> Errors) ParseBatchResults(
@@ -451,6 +459,37 @@ public class AzureBatchAnalyzerService : IAzureBatchAnalyzerService
         catch (Exception ex)
         {
             return new SharedApi.CancelAllBatchesResponse
+            {
+                Success = false,
+                Error = ex.Message
+            };
+        }
+    }
+
+    public async Task<SharedApi.DeleteAllGeminiFilesResponse> DeleteAllGeminiFilesAsync(
+        string geminiApiKey,
+        string apiBaseUrl)
+    {
+        try
+        {
+            var request = new SharedApi.DeleteAllGeminiFilesRequest
+            {
+                GeminiApiKey = geminiApiKey
+            };
+
+            var url = $"{apiBaseUrl.TrimEnd('/')}/batch/delete-all-files";
+            var response = await _httpClient.PostAsJsonAsync(url, request);
+            var result = await response.Content.ReadFromJsonAsync<SharedApi.DeleteAllGeminiFilesResponse>();
+
+            return result ?? new SharedApi.DeleteAllGeminiFilesResponse
+            {
+                Success = false,
+                Error = "Failed to parse response"
+            };
+        }
+        catch (Exception ex)
+        {
+            return new SharedApi.DeleteAllGeminiFilesResponse
             {
                 Success = false,
                 Error = ex.Message

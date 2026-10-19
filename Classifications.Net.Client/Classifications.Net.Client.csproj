@@ -7,7 +7,7 @@
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     
     <!-- Version Information -->
-    <Version>2.3.2</Version>
+    <Version>2.3.3</Version>
     <AssemblyTitle>Classifications.Net Document Analyzer</AssemblyTitle>
     <Product>Document Analyzer</Product>
     <Description>AI-powered PDF document classification and analysis tool</Description>
